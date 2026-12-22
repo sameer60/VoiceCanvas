@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CanvasErrorBoundary } from "@/components/canvas-error-boundary";
+import { CommandBar } from "@/components/command-bar";
 import type { CanvasTheme } from "@/components/excalidraw-canvas";
 import { Button } from "@/components/ui/button";
 
@@ -66,6 +67,7 @@ export function CanvasShell() {
         <CanvasErrorBoundary>
           <ExcalidrawCanvas theme={theme} />
         </CanvasErrorBoundary>
+        <CommandBar />
       </main>
     </div>
   );
