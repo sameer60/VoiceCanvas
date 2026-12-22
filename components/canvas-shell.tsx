@@ -2,11 +2,20 @@
 
 import dynamic from "next/dynamic";
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CanvasErrorBoundary } from "@/components/canvas-error-boundary";
-import { CommandBar } from "@/components/command-bar";
-import type { CanvasTheme } from "@/components/excalidraw-canvas";
+import { CommandBar, type CommandRunResult } from "@/components/command-bar";
+import type {
+  CanvasTheme,
+  ExcalidrawImperativeAPI,
+} from "@/components/excalidraw-canvas";
 import { Button } from "@/components/ui/button";
+import {
+  buildCanvasSnapshot,
+  CommandResponseSchema,
+  executeActions,
+  type ExcalidrawElementSkeletonLike,
+} from "@/lib/actions";
 
 const ExcalidrawCanvas = dynamic(
   () =>
@@ -28,6 +37,7 @@ const ExcalidrawCanvas = dynamic(
 
 export function CanvasShell() {
   const [theme, setTheme] = useState<CanvasTheme>("light");
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -37,6 +47,103 @@ export function CanvasShell() {
       root.classList.remove("dark");
     }
   }, [theme]);
+
+  const handleApiReady = useCallback((api: ExcalidrawImperativeAPI) => {
+    apiRef.current = api;
+  }, []);
+
+  const handleRunCommand = useCallback(
+    async (command: string): Promise<CommandRunResult> => {
+      const api = apiRef.current;
+      if (!api) {
+        return {
+          ok: false,
+          message: "Canvas is still loading. Try again.",
+        };
+      }
+
+      const snapshot = buildCanvasSnapshot(
+        api.getSceneElements(),
+        api.getAppState(),
+      );
+
+      let response: Response;
+      try {
+        response = await fetch("/api/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ command, snapshot }),
+        });
+      } catch {
+        return {
+          ok: false,
+          message: "Could not reach the server. Try again.",
+        };
+      }
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        return {
+          ok: false,
+          message: "Received an invalid response from the server.",
+        };
+      }
+
+      if (!response.ok) {
+        const errorMessage =
+          typeof payload === "object" &&
+          payload !== null &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : "Could not run that command. Try again.";
+        return { ok: false, message: errorMessage };
+      }
+
+      const parsed = CommandResponseSchema.safeParse(payload);
+      if (!parsed.success) {
+        return {
+          ok: false,
+          message: "Could not understand that. Try rephrasing.",
+        };
+      }
+
+      const { convertToExcalidrawElements } =
+        await import("@excalidraw/excalidraw");
+
+      const result = executeActions(
+        api,
+        parsed.data.actions,
+        (skeletons: ExcalidrawElementSkeletonLike[]) =>
+          convertToExcalidrawElements(skeletons),
+      );
+
+      if (result.clarifyQuestion) {
+        return { ok: true, message: result.clarifyQuestion, isClarify: true };
+      }
+
+      if (result.createdCount === 0) {
+        return {
+          ok: false,
+          message: "Could not understand that. Try rephrasing.",
+        };
+      }
+
+      const droppedTotal = parsed.data.droppedCount + result.droppedCount;
+      const base =
+        result.createdCount === 1
+          ? "Added 1 rectangle"
+          : `Added ${result.createdCount} rectangles`;
+
+      return {
+        ok: true,
+        message: droppedTotal > 0 ? `${base} (${droppedTotal} skipped)` : base,
+      };
+    },
+    [],
+  );
 
   const toggleTheme = (): void => {
     setTheme((current) => (current === "light" ? "dark" : "light"));
@@ -65,9 +172,9 @@ export function CanvasShell() {
       </header>
       <main className="relative flex-1 overflow-hidden">
         <CanvasErrorBoundary>
-          <ExcalidrawCanvas theme={theme} />
+          <ExcalidrawCanvas theme={theme} onApiReady={handleApiReady} />
         </CanvasErrorBoundary>
-        <CommandBar />
+        <CommandBar onRunCommand={handleRunCommand} />
       </main>
     </div>
   );

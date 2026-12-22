@@ -7,7 +7,17 @@ import { usePushToTalk } from "@/components/use-push-to-talk";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function CommandBar() {
+export interface CommandRunResult {
+  ok: boolean;
+  message: string;
+  isClarify?: boolean;
+}
+
+interface CommandBarProps {
+  onRunCommand: (command: string) => Promise<CommandRunResult>;
+}
+
+export function CommandBar({ onRunCommand }: CommandBarProps) {
   const [command, setCommand] = useState("");
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,11 +45,18 @@ export function CommandBar() {
     };
   }, []);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
     const trimmed = command.trim();
-    if (!trimmed) {
+    if (!trimmed || status === "thinking") {
       return;
+    }
+
+    if (doneTimerRef.current !== null) {
+      window.clearTimeout(doneTimerRef.current);
+      doneTimerRef.current = null;
     }
 
     if (isListening) {
@@ -47,16 +64,27 @@ export function CommandBar() {
     }
 
     setErrorMessage(null);
-    setDoneMessage("Command captured");
+    setDoneMessage(null);
+    setStatus("thinking");
+
+    const result = await onRunCommand(trimmed);
+
+    if (!result.ok) {
+      setErrorMessage(result.message);
+      setStatus("error");
+      return;
+    }
+
+    setDoneMessage(result.message);
     setStatus("done");
 
-    if (doneTimerRef.current !== null) {
-      window.clearTimeout(doneTimerRef.current);
+    if (!result.isClarify) {
+      setCommand("");
+      doneTimerRef.current = window.setTimeout(() => {
+        setStatus("idle");
+        setDoneMessage(null);
+      }, 2500);
     }
-    doneTimerRef.current = window.setTimeout(() => {
-      setStatus("idle");
-      setDoneMessage(null);
-    }, 2000);
   };
 
   const handleMicClick = (): void => {
@@ -78,7 +106,9 @@ export function CommandBar() {
       />
 
       <form
-        onSubmit={handleSubmit}
+        onSubmit={(event) => {
+          void handleSubmit(event);
+        }}
         className="pointer-events-auto flex w-full max-w-[560px] items-center gap-2 rounded-[var(--radius-command-bar)] border border-border bg-surface p-2 shadow-[var(--shadow-command-bar)]"
       >
         <Button
@@ -86,6 +116,7 @@ export function CommandBar() {
           variant={isListening ? "outline" : "ghost"}
           size="icon"
           onClick={handleMicClick}
+          disabled={status === "thinking"}
           aria-pressed={isListening}
           aria-label={isListening ? "Stop listening" : "Start voice command"}
           className={cn(
