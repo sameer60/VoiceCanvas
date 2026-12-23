@@ -1,3 +1,4 @@
+import { layoutNewElements, type LayoutPosition } from "@/lib/layout";
 import { resolveTarget } from "./resolve";
 import type {
   AddShapeAction,
@@ -84,7 +85,10 @@ export interface ExcalidrawApiLike<
     height?: number;
     selectedElementIds?: Readonly<Record<string, boolean | undefined>>;
   };
-  updateScene: (sceneData: { elements: readonly TElement[] }) => void;
+  updateScene: (sceneData: {
+    elements: readonly TElement[];
+    captureUpdate?: "IMMEDIATELY" | "EVENTUALLY" | "NEVER";
+  }) => void;
   scrollToContent?: (
     target?: readonly TElement[],
     opts?: { fitToViewport?: boolean; animate?: boolean },
@@ -156,8 +160,10 @@ function buildShapeSkeleton(
   action: AddShapeAction,
   center: { x: number; y: number },
   existing: readonly ExcalidrawSceneElementLike[],
+  overridePosition?: LayoutPosition,
 ): ExcalidrawElementSkeletonLike {
-  const { x, y } = getShapePosition(action.position, center, existing);
+  const { x, y } =
+    overridePosition ?? getShapePosition(action.position, center, existing);
 
   if (action.shape === "text") {
     return {
@@ -316,6 +322,44 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
   const createdAll: TElement[] = [];
   const tempIds = new Map<string, string>();
 
+  // Pre-compute layered auto layout when a command creates multiple shapes.
+  const newShapeActions = actions.filter(
+    (action): action is AddShapeAction =>
+      action.type === "add_shape" && action.shape !== "text",
+  );
+  const autoPositions =
+    newShapeActions.length >= 2
+      ? layoutNewElements(
+          newShapeActions.map((action) => ({
+            id: action.id,
+            width: DEFAULT_WIDTH,
+            height: DEFAULT_HEIGHT,
+          })),
+          actions
+            .filter(
+              (
+                action,
+              ): action is Extract<DiagramAction, { type: "add_arrow" }> =>
+                action.type === "add_arrow",
+            )
+            .map((action) => ({ from: action.from, to: action.to })),
+          {
+            center,
+            existingBounds: working
+              .filter(
+                (el) =>
+                  !el.isDeleted && !(el.type === "text" && el.containerId),
+              )
+              .map((el) => ({
+                x: el.x,
+                y: el.y,
+                width: el.width,
+                height: el.height,
+              })),
+          },
+        )
+      : new Map<string, LayoutPosition>();
+
   let appliedCount = 0;
   let createdCount = 0;
   let droppedCount = 0;
@@ -330,7 +374,12 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
     }
 
     if (action.type === "add_shape") {
-      const skeleton = buildShapeSkeleton(action, center, working);
+      const skeleton = buildShapeSkeleton(
+        action,
+        center,
+        working,
+        autoPositions.get(action.id),
+      );
       const converted = convertElements([skeleton]);
       working = [...working, ...converted];
       createdAll.push(...converted);
@@ -613,7 +662,7 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
   }
 
   if (mutated) {
-    api.updateScene({ elements: working });
+    api.updateScene({ elements: working, captureUpdate: "IMMEDIATELY" });
     if (createdAll.length > 0) {
       api.scrollToContent?.(createdAll, {
         fitToViewport: false,

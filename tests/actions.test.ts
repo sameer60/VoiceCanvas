@@ -341,6 +341,7 @@ describe("executeActions", () => {
     expect(result.appliedCount).toBe(3);
     expect(result.droppedCount).toBe(0);
     expect(updateScene).toHaveBeenCalledTimes(1);
+    expect(updateScene.mock.calls[0]?.[0].captureUpdate).toBe("IMMEDIATELY");
     const updatedElements = updateScene.mock.calls[0]?.[0]
       .elements as ExcalidrawSceneElementLike[];
     const arrow = updatedElements.find((el) => el.type === "arrow");

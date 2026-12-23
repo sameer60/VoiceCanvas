@@ -14,6 +14,7 @@ Rules:
   6. insert_between: { "type": "insert_between", "from": "id_or_label", "to": "id_or_label", "shape": { "id": "short_id", "shape": "rectangle"|"ellipse"|"diamond", "label": "Label", "color": "optional hex" } }
   7. clarify: { "type": "clarify", "question": "Short plain question." }
 - Give every new shape a short temporary id so arrows in the same reply can refer to it.
+- Multi-element diagrams are positioned automatically, so focus on accurate ids, shapes, labels, and arrows.
 - Refer to existing elements by their exact id from the canvas snapshot, or "selection" when the user says "this"/"that"/"selected".
 - If the command is ambiguous or refers to something missing from the canvas, return a single clarify action with a short question.
 - Never invent elements that were not requested.
@@ -31,7 +32,10 @@ User command:
 {{command}}`;
 
 const WORKED_EXAMPLES = `Command: "Draw a client, an API server and a database, connect them with arrows"
-Output: {"actions":[{"type":"add_shape","id":"client","shape":"rectangle","label":"Client","position":"left"},{"type":"add_shape","id":"api","shape":"rectangle","label":"API server","position":"center"},{"type":"add_shape","id":"db","shape":"rectangle","label":"Database","position":"right"},{"type":"add_arrow","from":"client","to":"api"},{"type":"add_arrow","from":"api","to":"db"}]}
+Output: {"actions":[{"type":"add_shape","id":"client","shape":"rectangle","label":"Client"},{"type":"add_shape","id":"api","shape":"rectangle","label":"API server"},{"type":"add_shape","id":"db","shape":"rectangle","label":"Database"},{"type":"add_arrow","from":"client","to":"api"},{"type":"add_arrow","from":"api","to":"db"}]}
+
+Command: "Draw a load balancer connected to two API servers and a shared database"
+Output: {"actions":[{"type":"add_shape","id":"lb","shape":"rectangle","label":"Load balancer"},{"type":"add_shape","id":"api1","shape":"rectangle","label":"API 1"},{"type":"add_shape","id":"api2","shape":"rectangle","label":"API 2"},{"type":"add_shape","id":"db","shape":"rectangle","label":"Database"},{"type":"add_arrow","from":"lb","to":"api1"},{"type":"add_arrow","from":"lb","to":"api2"},{"type":"add_arrow","from":"api1","to":"db"},{"type":"add_arrow","from":"api2","to":"db"}]}
 
 Command: "Insert a cache between the API server and the database"
 Output: {"actions":[{"type":"insert_between","from":"API server","to":"Database","shape":{"id":"cache","shape":"rectangle","label":"Cache"}}]}
