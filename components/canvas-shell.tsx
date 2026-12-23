@@ -124,18 +124,19 @@ export function CanvasShell() {
         return { ok: true, message: result.clarifyQuestion, isClarify: true };
       }
 
-      if (result.createdCount === 0) {
+      if (result.appliedCount === 0) {
         return {
           ok: false,
-          message: "Could not understand that. Try rephrasing.",
+          message:
+            result.errors[0] ?? "Could not understand that. Try rephrasing.",
         };
       }
 
       const droppedTotal = parsed.data.droppedCount + result.droppedCount;
       const base =
-        result.createdCount === 1
-          ? "Added 1 rectangle"
-          : `Added ${result.createdCount} rectangles`;
+        result.appliedCount === 1
+          ? "Applied 1 action"
+          : `Applied ${result.appliedCount} actions`;
 
       return {
         ok: true,

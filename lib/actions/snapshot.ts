@@ -1,5 +1,9 @@
 import type { CanvasSnapshot, SnapshotElement } from "./schema";
 
+interface ArrowBindingLike {
+  elementId?: string;
+}
+
 interface SceneElementLike {
   id: string;
   type: string;
@@ -7,9 +11,12 @@ interface SceneElementLike {
   y: number;
   width: number;
   height: number;
+  backgroundColor?: string;
   isDeleted?: boolean;
   containerId?: string | null;
   text?: string;
+  startBinding?: ArrowBindingLike | null;
+  endBinding?: ArrowBindingLike | null;
 }
 
 interface AppStateLike {
@@ -40,14 +47,24 @@ export function buildCanvasSnapshot(
     const label =
       boundLabel ?? (el.type === "text" ? el.text?.trim() : undefined);
 
+    const startId = el.startBinding?.elementId;
+    const endId = el.endBinding?.elementId;
+    const color =
+      el.backgroundColor && el.backgroundColor !== "transparent"
+        ? el.backgroundColor
+        : undefined;
+
     snapshotElements.push({
       id: el.id,
       type: el.type,
       ...(label ? { label } : {}),
+      ...(color ? { color } : {}),
       x: Math.round(el.x),
       y: Math.round(el.y),
       width: Math.round(el.width),
       height: Math.round(el.height),
+      ...(startId ? { startId } : {}),
+      ...(endId ? { endId } : {}),
     });
   }
 

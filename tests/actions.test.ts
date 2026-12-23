@@ -3,12 +3,73 @@ import {
   buildCanvasSnapshot,
   executeActions,
   parseActionsFromUnknown,
+  resolveTarget,
   type ExcalidrawApiLike,
+  type ExcalidrawElementSkeletonLike,
   type ExcalidrawSceneElementLike,
 } from "@/lib/actions";
 
+function mockConverter(
+  skeletons: ExcalidrawElementSkeletonLike[],
+): ExcalidrawSceneElementLike[] {
+  let seq = 0;
+  return skeletons.flatMap((skeleton): ExcalidrawSceneElementLike[] => {
+    seq += 1;
+    if (skeleton.type === "arrow") {
+      return [
+        {
+          id: `arrow-${seq}`,
+          type: "arrow",
+          x: skeleton.x,
+          y: skeleton.y,
+          width: skeleton.width,
+          height: skeleton.height,
+          startBinding: { elementId: skeleton.start.id },
+          endBinding: { elementId: skeleton.end.id },
+        },
+      ];
+    }
+    if (skeleton.type === "text") {
+      return [
+        {
+          id: `text-${seq}`,
+          type: "text",
+          x: skeleton.x,
+          y: skeleton.y,
+          width: 80,
+          height: 20,
+          text: skeleton.text,
+        },
+      ];
+    }
+    return [
+      {
+        id: `shape-${seq}`,
+        type: skeleton.type,
+        x: skeleton.x,
+        y: skeleton.y,
+        width: skeleton.width,
+        height: skeleton.height,
+        backgroundColor: skeleton.backgroundColor,
+        strokeColor: skeleton.strokeColor,
+      },
+      {
+        id: `label-${seq}`,
+        type: "text",
+        containerId: `shape-${seq}`,
+        x: skeleton.x + 10,
+        y: skeleton.y + 10,
+        width: 80,
+        height: 20,
+        text: skeleton.label.text,
+        originalText: skeleton.label.text,
+      },
+    ];
+  });
+}
+
 describe("parseActionsFromUnknown", () => {
-  it("parses valid add_shape and clarify actions", () => {
+  it("parses all seven supported action types", () => {
     const result = parseActionsFromUnknown({
       actions: [
         {
@@ -19,13 +80,41 @@ describe("parseActionsFromUnknown", () => {
           position: "center",
         },
         {
+          type: "add_arrow",
+          from: "client",
+          to: "api",
+          label: "HTTPS",
+        },
+        {
+          type: "update_element",
+          target: "api",
+          color: "#DBEAFE",
+          label: "Gateway",
+        },
+        {
+          type: "move_element",
+          target: "api",
+          direction: "right",
+          distance: 100,
+        },
+        {
+          type: "delete_element",
+          target: "old",
+        },
+        {
+          type: "insert_between",
+          from: "api",
+          to: "db",
+          shape: { id: "cache", shape: "rectangle", label: "Cache" },
+        },
+        {
           type: "clarify",
           question: "Which side should I place it on?",
         },
       ],
     });
 
-    expect(result.actions).toHaveLength(2);
+    expect(result.actions).toHaveLength(7);
     expect(result.droppedCount).toBe(0);
     expect(result.errors).toEqual([]);
   });
@@ -37,13 +126,13 @@ describe("parseActionsFromUnknown", () => {
         {
           type: "add_shape",
           id: "bad",
-          shape: "rectangle",
-          label: "",
+          shape: "hexagon",
+          label: "Nope",
         },
         {
           type: "add_shape",
           id: "db",
-          shape: "rectangle",
+          shape: "ellipse",
           label: "Database",
         },
       ],
@@ -53,7 +142,7 @@ describe("parseActionsFromUnknown", () => {
       {
         type: "add_shape",
         id: "db",
-        shape: "rectangle",
+        shape: "ellipse",
         label: "Database",
       },
     ]);
@@ -68,13 +157,86 @@ describe("parseActionsFromUnknown", () => {
   });
 });
 
+describe("resolveTarget", () => {
+  const scene: ExcalidrawSceneElementLike[] = [
+    {
+      id: "box-1",
+      type: "rectangle",
+      x: 0,
+      y: 0,
+      width: 180,
+      height: 80,
+    },
+    {
+      id: "lbl-1",
+      type: "text",
+      containerId: "box-1",
+      text: "Database",
+      x: 0,
+      y: 0,
+      width: 60,
+      height: 20,
+    },
+    {
+      id: "box-2",
+      type: "rectangle",
+      x: 200,
+      y: 0,
+      width: 180,
+      height: 80,
+    },
+    {
+      id: "lbl-2",
+      type: "text",
+      containerId: "box-2",
+      text: "API server",
+      x: 200,
+      y: 0,
+      width: 60,
+      height: 20,
+    },
+  ];
+
+  it("resolves temp ids, exact ids, normalized labels, and selection", () => {
+    const temp = new Map([["tmp_db", "box-1"]]);
+    expect(resolveTarget("tmp_db", scene, temp, [])).toEqual({
+      ok: true,
+      id: "box-1",
+    });
+    expect(resolveTarget("box-2", scene, temp, [])).toEqual({
+      ok: true,
+      id: "box-2",
+    });
+    expect(resolveTarget("the database", scene, temp, [])).toEqual({
+      ok: true,
+      id: "box-1",
+    });
+    expect(resolveTarget("selection", scene, temp, ["box-2"])).toEqual({
+      ok: true,
+      id: "box-2",
+    });
+  });
+
+  it("reports ambiguous selection and missing targets", () => {
+    const temp = new Map<string, string>();
+    expect(resolveTarget("selection", scene, temp, ["box-1", "box-2"])).toEqual(
+      { ok: false, reason: "ambiguous" },
+    );
+    expect(resolveTarget("cache", scene, temp, [])).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+});
+
 describe("buildCanvasSnapshot", () => {
-  it("keeps compact element info, attaches bound labels, and omits deleted items", () => {
+  it("includes bound labels, colors, arrow endpoints, and omits deleted items", () => {
     const snapshot = buildCanvasSnapshot(
       [
         {
           id: "box-1",
           type: "rectangle",
+          backgroundColor: "#DBEAFE",
           x: 100.4,
           y: 200.6,
           width: 180.2,
@@ -89,6 +251,16 @@ describe("buildCanvasSnapshot", () => {
           y: 220,
           width: 80,
           height: 20,
+        },
+        {
+          id: "arr-1",
+          type: "arrow",
+          x: 280,
+          y: 240,
+          width: 100,
+          height: 0,
+          startBinding: { elementId: "box-1" },
+          endBinding: { elementId: "box-2" },
         },
         {
           id: "deleted-1",
@@ -109,10 +281,21 @@ describe("buildCanvasSnapshot", () => {
           id: "box-1",
           type: "rectangle",
           label: "API server",
+          color: "#DBEAFE",
           x: 100,
           y: 201,
           width: 180,
           height: 80,
+        },
+        {
+          id: "arr-1",
+          type: "arrow",
+          x: 280,
+          y: 240,
+          width: 100,
+          height: 0,
+          startId: "box-1",
+          endId: "box-2",
         },
       ],
       selectedIds: ["box-1"],
@@ -121,22 +304,12 @@ describe("buildCanvasSnapshot", () => {
 });
 
 describe("executeActions", () => {
-  it("creates a labelled rectangle via the Excalidraw imperative API", () => {
+  it("creates two shapes and connects them with an arrow using temp ids", () => {
     const updateScene = vi.fn();
-    const scrollToContent = vi.fn();
-    const existing: ExcalidrawSceneElementLike[] = [{ id: "existing-1" }];
-
     const api: ExcalidrawApiLike = {
-      getSceneElements: () => existing,
-      getAppState: () => ({
-        scrollX: 0,
-        scrollY: 0,
-        zoom: { value: 1 },
-        width: 1000,
-        height: 800,
-      }),
+      getSceneElements: () => [],
+      getAppState: () => ({ width: 1000, height: 800, zoom: { value: 1 } }),
       updateScene,
-      scrollToContent,
     };
 
     const result = executeActions(
@@ -144,32 +317,244 @@ describe("executeActions", () => {
       [
         {
           type: "add_shape",
+          id: "client",
+          shape: "rectangle",
+          label: "Client",
+          position: "left",
+        },
+        {
+          type: "add_shape",
           id: "api",
           shape: "rectangle",
           label: "API server",
-          position: "center",
+          position: "right",
+        },
+        {
+          type: "add_arrow",
+          from: "client",
+          to: "api",
         },
       ],
-      (skeletons) =>
-        skeletons.map((skeleton, index) => ({
-          id: `new-${index}`,
-          label: skeleton.label.text,
-        })),
+      mockConverter,
     );
 
-    expect(result).toEqual({
-      createdCount: 1,
-      clarifyQuestion: null,
-      droppedCount: 0,
-    });
+    expect(result.appliedCount).toBe(3);
+    expect(result.droppedCount).toBe(0);
     expect(updateScene).toHaveBeenCalledTimes(1);
-    expect(updateScene).toHaveBeenCalledWith({
-      elements: [{ id: "existing-1" }, { id: "new-0", label: "API server" }],
-    });
-    expect(scrollToContent).toHaveBeenCalledTimes(1);
+    const updatedElements = updateScene.mock.calls[0]?.[0]
+      .elements as ExcalidrawSceneElementLike[];
+    const arrow = updatedElements.find((el) => el.type === "arrow");
+    expect(arrow?.startBinding?.elementId).toBeDefined();
+    expect(arrow?.endBinding?.elementId).toBeDefined();
   });
 
-  it("returns clarifyQuestion without mutating the canvas", () => {
+  it("updates color/label, moves element with its bound label, and deletes connected arrows", () => {
+    const initial: ExcalidrawSceneElementLike[] = [
+      {
+        id: "api",
+        type: "rectangle",
+        x: 100,
+        y: 100,
+        width: 180,
+        height: 80,
+        backgroundColor: "#FFFFFF",
+      },
+      {
+        id: "api-lbl",
+        type: "text",
+        containerId: "api",
+        text: "API",
+        x: 120,
+        y: 120,
+        width: 40,
+        height: 20,
+      },
+      {
+        id: "arr-1",
+        type: "arrow",
+        x: 280,
+        y: 140,
+        width: 100,
+        height: 0,
+        startBinding: { elementId: "api" },
+        endBinding: { elementId: "db" },
+      },
+    ];
+
+    const updateScene = vi.fn();
+    const api: ExcalidrawApiLike = {
+      getSceneElements: () => initial,
+      getAppState: () => ({ selectedElementIds: { api: true } }),
+      updateScene,
+    };
+
+    const result = executeActions(
+      api,
+      [
+        {
+          type: "update_element",
+          target: "selection",
+          label: "Gateway",
+          color: "#DBEAFE",
+        },
+        {
+          type: "move_element",
+          target: "Gateway",
+          direction: "right",
+          distance: 50,
+        },
+      ],
+      mockConverter,
+    );
+
+    expect(result.appliedCount).toBe(2);
+    const updated = updateScene.mock.calls[0]?.[0]
+      .elements as ExcalidrawSceneElementLike[];
+    expect(updated.find((el) => el.id === "api")?.x).toBe(150);
+    expect(updated.find((el) => el.id === "api")?.backgroundColor).toBe(
+      "#DBEAFE",
+    );
+    expect(updated.find((el) => el.id === "api-lbl")?.text).toBe("Gateway");
+    expect(updated.find((el) => el.id === "api-lbl")?.x).toBe(170);
+
+    const deleteScene = vi.fn();
+    executeActions(
+      { ...api, updateScene: deleteScene },
+      [{ type: "delete_element", target: "api" }],
+      mockConverter,
+    );
+    const afterDelete = deleteScene.mock.calls[0]?.[0]
+      .elements as ExcalidrawSceneElementLike[];
+    expect(afterDelete.every((el) => el.isDeleted === true)).toBe(true);
+  });
+
+  it("rewires direct arrows when executing insert_between", () => {
+    const initial: ExcalidrawSceneElementLike[] = [
+      { id: "api", type: "rectangle", x: 0, y: 0, width: 180, height: 80 },
+      {
+        id: "api-lbl",
+        type: "text",
+        containerId: "api",
+        text: "API",
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 20,
+      },
+      { id: "db", type: "rectangle", x: 500, y: 0, width: 180, height: 80 },
+      {
+        id: "db-lbl",
+        type: "text",
+        containerId: "db",
+        text: "Database",
+        x: 510,
+        y: 10,
+        width: 60,
+        height: 20,
+      },
+      {
+        id: "old-arrow",
+        type: "arrow",
+        x: 180,
+        y: 40,
+        width: 320,
+        height: 0,
+        startBinding: { elementId: "api" },
+        endBinding: { elementId: "db" },
+      },
+    ];
+
+    const updateScene = vi.fn();
+    const result = executeActions(
+      {
+        getSceneElements: () => initial,
+        getAppState: () => ({}),
+        updateScene,
+      },
+      [
+        {
+          type: "insert_between",
+          from: "API",
+          to: "Database",
+          shape: { id: "cache", shape: "rectangle", label: "Cache" },
+        },
+      ],
+      mockConverter,
+    );
+
+    expect(result.appliedCount).toBe(1);
+    const updated = updateScene.mock.calls[0]?.[0]
+      .elements as ExcalidrawSceneElementLike[];
+    expect(updated.find((el) => el.id === "old-arrow")?.isDeleted).toBe(true);
+    const activeArrows = updated.filter(
+      (el) => el.type === "arrow" && !el.isDeleted,
+    );
+    expect(activeArrows).toHaveLength(2);
+    expect(activeArrows[0]?.startBinding?.elementId).toBe("api");
+    expect(activeArrows[1]?.endBinding?.elementId).toBe("db");
+  });
+
+  it("pushes close elements apart on insert_between so shapes do not overlap and arrows point forward", () => {
+    const initial: ExcalidrawSceneElementLike[] = [
+      { id: "api", type: "rectangle", x: 200, y: 100, width: 180, height: 80 },
+      {
+        id: "api-lbl",
+        type: "text",
+        containerId: "api",
+        text: "API server",
+        x: 210,
+        y: 120,
+        width: 80,
+        height: 20,
+      },
+      { id: "db", type: "rectangle", x: 430, y: 100, width: 180, height: 80 },
+      {
+        id: "db-lbl",
+        type: "text",
+        containerId: "db",
+        text: "Database",
+        x: 440,
+        y: 120,
+        width: 80,
+        height: 20,
+      },
+    ];
+
+    const updateScene = vi.fn();
+    executeActions(
+      {
+        getSceneElements: () => initial,
+        getAppState: () => ({}),
+        updateScene,
+      },
+      [
+        {
+          type: "insert_between",
+          from: "API server",
+          to: "Database",
+          shape: { id: "cache", shape: "rectangle", label: "Cache" },
+        },
+      ],
+      mockConverter,
+    );
+
+    const updated = updateScene.mock.calls[0]?.[0]
+      .elements as ExcalidrawSceneElementLike[];
+    const api = updated.find((el) => el.id === "api")!;
+    const db = updated.find((el) => el.id === "db")!;
+    const cache = updated.find(
+      (el) => el.type === "rectangle" && el.id !== "api" && el.id !== "db",
+    )!;
+    const arrows = updated.filter((el) => el.type === "arrow" && !el.isDeleted);
+
+    expect(cache.x).toBeGreaterThanOrEqual(api.x + api.width);
+    expect(db.x).toBeGreaterThanOrEqual(cache.x + cache.width);
+    expect(arrows).toHaveLength(2);
+    expect(arrows[0]?.width).toBeGreaterThan(0);
+    expect(arrows[1]?.width).toBeGreaterThan(0);
+  });
+
+  it("drops unresolved targets safely and returns clarify without mutating", () => {
     const updateScene = vi.fn();
     const api: ExcalidrawApiLike = {
       getSceneElements: () => [],
@@ -177,17 +562,21 @@ describe("executeActions", () => {
       updateScene,
     };
 
-    const result = executeActions(
+    const missed = executeActions(
       api,
-      [{ type: "clarify", question: "What should I label the box?" }],
-      () => [],
+      [{ type: "delete_element", target: "ghost" }],
+      mockConverter,
     );
+    expect(missed.appliedCount).toBe(0);
+    expect(missed.droppedCount).toBe(1);
+    expect(updateScene).not.toHaveBeenCalled();
 
-    expect(result).toEqual({
-      createdCount: 0,
-      clarifyQuestion: "What should I label the box?",
-      droppedCount: 0,
-    });
+    const clarified = executeActions(
+      api,
+      [{ type: "clarify", question: "Which box should I delete?" }],
+      mockConverter,
+    );
+    expect(clarified.clarifyQuestion).toBe("Which box should I delete?");
     expect(updateScene).not.toHaveBeenCalled();
   });
 });

@@ -5,13 +5,17 @@ const MASTER_PROMPT_TEMPLATE = `You convert a user's drawing command into a JSON
 Rules:
 - Reply with JSON only, matching the schema. No prose, no markdown fences.
 - Output format: { "actions": [ ... ] }
-- Supported actions right now:
-  1. { "type": "add_shape", "id": "short_id", "shape": "rectangle", "label": "Label", "color": "#FFFFFF", "position": "center" }
-     - "position" is optional: "center", "left", "right", "top", or "bottom".
-     - "color" is optional hex background color.
-  2. { "type": "clarify", "question": "Short plain question." }
-- Give every new shape a short temporary id.
-- If the command is ambiguous, empty, or asks for something not supported yet, return a single clarify action with a short question.
+- Use only these actions:
+  1. add_shape: { "type": "add_shape", "id": "short_id", "shape": "rectangle"|"ellipse"|"diamond"|"text", "label": "Label", "color": "#FFFFFF", "strokeColor": "#1C1917", "position": "center"|"left"|"right"|"top"|"bottom" }
+  2. add_arrow: { "type": "add_arrow", "from": "id_or_label_or_selection", "to": "id_or_label_or_selection", "label": "optional" }
+  3. update_element: { "type": "update_element", "target": "id_or_label_or_selection", "label": "optional", "color": "optional hex", "strokeColor": "optional hex", "width": optional_number, "height": optional_number }
+  4. move_element: { "type": "move_element", "target": "id_or_label_or_selection", "direction": "left"|"right"|"up"|"down", "distance": optional_number, "x": optional_number, "y": optional_number }
+  5. delete_element: { "type": "delete_element", "target": "id_or_label_or_selection" }
+  6. insert_between: { "type": "insert_between", "from": "id_or_label", "to": "id_or_label", "shape": { "id": "short_id", "shape": "rectangle"|"ellipse"|"diamond", "label": "Label", "color": "optional hex" } }
+  7. clarify: { "type": "clarify", "question": "Short plain question." }
+- Give every new shape a short temporary id so arrows in the same reply can refer to it.
+- Refer to existing elements by their exact id from the canvas snapshot, or "selection" when the user says "this"/"that"/"selected".
+- If the command is ambiguous or refers to something missing from the canvas, return a single clarify action with a short question.
 - Never invent elements that were not requested.
 
 Canvas snapshot:
@@ -26,11 +30,20 @@ Examples:
 User command:
 {{command}}`;
 
-const WORKED_EXAMPLES = `Command: "Draw a rectangle labeled API server"
-Output: {"actions":[{"type":"add_shape","id":"api","shape":"rectangle","label":"API server","position":"center"}]}
+const WORKED_EXAMPLES = `Command: "Draw a client, an API server and a database, connect them with arrows"
+Output: {"actions":[{"type":"add_shape","id":"client","shape":"rectangle","label":"Client","position":"left"},{"type":"add_shape","id":"api","shape":"rectangle","label":"API server","position":"center"},{"type":"add_shape","id":"db","shape":"rectangle","label":"Database","position":"right"},{"type":"add_arrow","from":"client","to":"api"},{"type":"add_arrow","from":"api","to":"db"}]}
 
-Command: "Add a box called Database on the right"
-Output: {"actions":[{"type":"add_shape","id":"db","shape":"rectangle","label":"Database","position":"right"}]}
+Command: "Insert a cache between the API server and the database"
+Output: {"actions":[{"type":"insert_between","from":"API server","to":"Database","shape":{"id":"cache","shape":"rectangle","label":"Cache"}}]}
+
+Command: "Turn the selected box light blue and rename it Auth"
+Output: {"actions":[{"type":"update_element","target":"selection","color":"#DBEAFE","label":"Auth"}]}
+
+Command: "Move the database down"
+Output: {"actions":[{"type":"move_element","target":"Database","direction":"down"}]}
+
+Command: "Delete the cache"
+Output: {"actions":[{"type":"delete_element","target":"Cache"}]}
 
 Command: "Draw it"
 Output: {"actions":[{"type":"clarify","question":"What would you like me to draw?"}]}`;
