@@ -13,11 +13,29 @@ export interface CommandRunResult {
   isClarify?: boolean;
 }
 
+export interface ExternalNotice {
+  id: number;
+  ok: boolean;
+  message: string;
+}
+
 interface CommandBarProps {
+  isCanvasEmpty?: boolean;
+  notice?: ExternalNotice | null;
   onRunCommand: (command: string) => Promise<CommandRunResult>;
 }
 
-export function CommandBar({ onRunCommand }: CommandBarProps) {
+const EXAMPLE_COMMANDS = [
+  "Draw a client, an API server and a database",
+  "Draw a load balancer and two API servers",
+  "Draw a CI pipeline with build, test and deploy",
+];
+
+export function CommandBar({
+  isCanvasEmpty = false,
+  notice = null,
+  onRunCommand,
+}: CommandBarProps) {
   const [command, setCommand] = useState("");
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,11 +63,21 @@ export function CommandBar({ onRunCommand }: CommandBarProps) {
     };
   }, []);
 
-  const handleSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ): Promise<void> => {
-    event.preventDefault();
-    const trimmed = command.trim();
+  const scheduleIdleReset = useCallback(
+    (delayMs: number) => {
+      if (doneTimerRef.current !== null) {
+        window.clearTimeout(doneTimerRef.current);
+      }
+      doneTimerRef.current = window.setTimeout(() => {
+        setStatus("idle");
+        setDoneMessage(null);
+      }, delayMs);
+    },
+    [setStatus],
+  );
+
+  const executeCommandText = async (rawText: string): Promise<void> => {
+    const trimmed = rawText.trim();
     if (!trimmed || status === "thinking") {
       return;
     }
@@ -63,6 +91,7 @@ export function CommandBar({ onRunCommand }: CommandBarProps) {
       stopListening();
     }
 
+    setCommand(trimmed);
     setErrorMessage(null);
     setDoneMessage(null);
     setStatus("thinking");
@@ -80,11 +109,13 @@ export function CommandBar({ onRunCommand }: CommandBarProps) {
 
     if (!result.isClarify) {
       setCommand("");
-      doneTimerRef.current = window.setTimeout(() => {
-        setStatus("idle");
-        setDoneMessage(null);
-      }, 2500);
+      scheduleIdleReset(2500);
     }
+  };
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    void executeCommandText(command);
   };
 
   const handleMicClick = (): void => {
@@ -95,20 +126,47 @@ export function CommandBar({ onRunCommand }: CommandBarProps) {
     }
   };
 
+  const displayedStatus =
+    status === "idle" && notice ? (notice.ok ? "done" : "error") : status;
+  const displayedError =
+    status === "idle" && notice && !notice.ok ? notice.message : errorMessage;
+  const displayedDone =
+    status === "idle" && notice && notice.ok ? notice.message : doneMessage;
+
+  const showExamples =
+    isCanvasEmpty && displayedStatus === "idle" && command.trim().length === 0;
   const canSubmit = command.trim().length > 0 && status !== "thinking";
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4">
       <StatusPill
-        status={status}
-        errorMessage={errorMessage}
-        doneMessage={doneMessage}
+        status={displayedStatus}
+        errorMessage={displayedError}
+        doneMessage={displayedDone}
       />
 
+      {showExamples ? (
+        <div
+          aria-label="Example commands"
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-2"
+        >
+          {EXAMPLE_COMMANDS.map((example) => (
+            <button
+              key={example}
+              type="button"
+              onClick={() => {
+                void executeCommandText(example);
+              }}
+              className="rounded-full border border-border bg-surface px-3 py-1 text-[12px] text-text-muted transition-colors duration-150 ease-out hover:border-accent hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <form
-        onSubmit={(event) => {
-          void handleSubmit(event);
-        }}
+        onSubmit={handleSubmit}
         className="pointer-events-auto flex w-full max-w-[560px] items-center gap-2 rounded-[var(--radius-command-bar)] border border-border bg-surface p-2 shadow-[var(--shadow-command-bar)]"
       >
         <Button
