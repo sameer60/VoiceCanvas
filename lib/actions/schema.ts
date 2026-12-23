@@ -60,6 +60,11 @@ export const DeleteElementActionSchema = z.object({
   target: TargetSchema,
 });
 
+export const SelectElementsActionSchema = z.object({
+  type: z.literal("select_elements"),
+  target: TargetSchema,
+});
+
 export const InsertBetweenShapeSpecSchema = z.object({
   id: z.string().min(1).max(64),
   shape: ShapeKindSchema.exclude(["text"]).default("rectangle"),
@@ -86,6 +91,7 @@ export const DiagramActionSchema = z.discriminatedUnion("type", [
   UpdateElementActionSchema,
   MoveElementActionSchema,
   DeleteElementActionSchema,
+  SelectElementsActionSchema,
   InsertBetweenActionSchema,
   ClarifyActionSchema,
 ]);
@@ -98,6 +104,7 @@ export type AddArrowAction = z.infer<typeof AddArrowActionSchema>;
 export type UpdateElementAction = z.infer<typeof UpdateElementActionSchema>;
 export type MoveElementAction = z.infer<typeof MoveElementActionSchema>;
 export type DeleteElementAction = z.infer<typeof DeleteElementActionSchema>;
+export type SelectElementsAction = z.infer<typeof SelectElementsActionSchema>;
 export type InsertBetweenShapeSpec = z.infer<
   typeof InsertBetweenShapeSpecSchema
 >;

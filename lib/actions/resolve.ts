@@ -31,6 +31,82 @@ function getElementLabel(
   return null;
 }
 
+export type ResolveTargetsResult =
+  | { ok: true; ids: string[] }
+  | { ok: false; reason: "not_found" | "ambiguous" };
+
+function isSelectionKeyword(normalized: string): boolean {
+  return (
+    normalized === "selection" ||
+    normalized === "selected" ||
+    normalized === "selected elements" ||
+    normalized === "selected items" ||
+    normalized === "them" ||
+    normalized === "these" ||
+    normalized === "those"
+  );
+}
+
+function isAllKeyword(normalized: string): boolean {
+  return (
+    normalized === "all" ||
+    normalized === "everything" ||
+    normalized === "all elements" ||
+    normalized === "all items" ||
+    normalized === "all shapes" ||
+    normalized === "canvas"
+  );
+}
+
+export function resolveTargets(
+  target: string,
+  elements: readonly ResolvableElement[],
+  tempIds: ReadonlyMap<string, string>,
+  selectedIds: readonly string[],
+): ResolveTargetsResult {
+  const trimmed = target.trim();
+  if (!trimmed) {
+    return { ok: false, reason: "not_found" };
+  }
+
+  const fromTemp = tempIds.get(trimmed);
+  if (fromTemp) {
+    return { ok: true, ids: [fromTemp] };
+  }
+
+  const active = elements.filter((el) => !el.isDeleted);
+  const byId = active.find((el) => el.id === trimmed);
+  if (byId) {
+    return { ok: true, ids: [byId.id] };
+  }
+
+  const normalized = normalizeLabel(trimmed);
+  const selectable = active.filter(
+    (el) => !(el.type === "text" && el.containerId),
+  );
+
+  if (isAllKeyword(normalized)) {
+    if (selectable.length === 0) {
+      return { ok: false, reason: "not_found" };
+    }
+    return { ok: true, ids: selectable.map((el) => el.id) };
+  }
+
+  if (isSelectionKeyword(normalized)) {
+    const selected = selectable.filter((el) => selectedIds.includes(el.id));
+    if (selected.length === 0) {
+      return { ok: false, reason: "not_found" };
+    }
+    return { ok: true, ids: selected.map((el) => el.id) };
+  }
+
+  const single = resolveTarget(target, elements, tempIds, selectedIds);
+  if (single.ok) {
+    return { ok: true, ids: [single.id] };
+  }
+  return single;
+}
+
 export function resolveTarget(
   target: string,
   elements: readonly ResolvableElement[],

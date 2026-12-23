@@ -8,8 +8,10 @@ export {
 } from "./executor";
 export {
   resolveTarget,
+  resolveTargets,
   type ResolvableElement,
   type ResolveTargetResult,
+  type ResolveTargetsResult,
 } from "./resolve";
 export {
   AddArrowActionSchema,
@@ -26,6 +28,7 @@ export {
   MoveElementActionSchema,
   parseActionsFromUnknown,
   PositionHintSchema,
+  SelectElementsActionSchema,
   ShapeKindSchema,
   TargetSchema,
   UpdateElementActionSchema,
@@ -43,6 +46,7 @@ export {
   type MoveElementAction,
   type ParsedActionsResult,
   type PositionHint,
+  type SelectElementsAction,
   type ShapeKind,
   type SnapshotElement,
   type UpdateElementAction,

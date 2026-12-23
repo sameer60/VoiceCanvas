@@ -580,4 +580,66 @@ describe("executeActions", () => {
     expect(clarified.clarifyQuestion).toBe("Which box should I delete?");
     expect(updateScene).not.toHaveBeenCalled();
   });
+
+  it("deletes multiple selected elements and selects all elements", () => {
+    const initial: ExcalidrawSceneElementLike[] = [
+      { id: "a", type: "rectangle", x: 0, y: 0, width: 180, height: 80 },
+      {
+        id: "a-lbl",
+        type: "text",
+        containerId: "a",
+        text: "A",
+        x: 10,
+        y: 10,
+        width: 20,
+        height: 20,
+      },
+      { id: "b", type: "rectangle", x: 300, y: 0, width: 180, height: 80 },
+      {
+        id: "b-lbl",
+        type: "text",
+        containerId: "b",
+        text: "B",
+        x: 310,
+        y: 10,
+        width: 20,
+        height: 20,
+      },
+    ];
+
+    const selectScene = vi.fn();
+    const selectRes = executeActions(
+      {
+        getSceneElements: () => initial,
+        getAppState: () => ({}),
+        updateScene: selectScene,
+      },
+      [{ type: "select_elements", target: "all" }],
+      mockConverter,
+    );
+    expect(selectRes.appliedCount).toBe(1);
+    expect(selectScene).toHaveBeenCalledWith({
+      appState: { selectedElementIds: { a: true, b: true } },
+      captureUpdate: "IMMEDIATELY",
+    });
+
+    const deleteScene = vi.fn();
+    const deleteRes = executeActions(
+      {
+        getSceneElements: () => initial,
+        getAppState: () => ({ selectedElementIds: { a: true, b: true } }),
+        updateScene: deleteScene,
+      },
+      [{ type: "delete_element", target: "selection" }],
+      mockConverter,
+    );
+    expect(deleteRes.appliedCount).toBe(1);
+    expect(deleteRes.droppedCount).toBe(0);
+    const afterDelete = deleteScene.mock.calls[0]?.[0]
+      .elements as ExcalidrawSceneElementLike[];
+    expect(afterDelete.every((el) => el.isDeleted === true)).toBe(true);
+    expect(deleteScene.mock.calls[0]?.[0].appState).toEqual({
+      selectedElementIds: {},
+    });
+  });
 });

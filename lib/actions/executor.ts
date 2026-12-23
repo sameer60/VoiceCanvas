@@ -1,5 +1,5 @@
 import { layoutNewElements, type LayoutPosition } from "@/lib/layout";
-import { resolveTarget } from "./resolve";
+import { resolveTarget, resolveTargets } from "./resolve";
 import type {
   AddShapeAction,
   DiagramAction,
@@ -86,7 +86,10 @@ export interface ExcalidrawApiLike<
     selectedElementIds?: Readonly<Record<string, boolean | undefined>>;
   };
   updateScene: (sceneData: {
-    elements: readonly TElement[];
+    elements?: readonly TElement[];
+    appState?: {
+      selectedElementIds: Record<string, true>;
+    };
     captureUpdate?: "IMMEDIATELY" | "EVENTUALLY" | "NEVER";
   }) => void;
   scrollToContent?: (
@@ -365,6 +368,7 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
   let droppedCount = 0;
   let clarifyQuestion: string | null = null;
   let mutated = false;
+  let nextSelectedIds: Record<string, true> | undefined;
   const errors: string[] = [];
 
   for (const action of actions) {
@@ -424,8 +428,8 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
       continue;
     }
 
-    if (action.type === "update_element") {
-      const targetRes = resolveTarget(
+    if (action.type === "select_elements") {
+      const targetRes = resolveTargets(
         action.target,
         working,
         tempIds,
@@ -436,8 +440,30 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         errors.push(`Could not find "${action.target}".`);
         continue;
       }
+      const selectionMap: Record<string, true> = {};
+      for (const id of targetRes.ids) {
+        selectionMap[id] = true;
+      }
+      nextSelectedIds = selectionMap;
+      appliedCount += 1;
+      continue;
+    }
+
+    if (action.type === "update_element") {
+      const targetRes = resolveTargets(
+        action.target,
+        working,
+        tempIds,
+        selectedIds,
+      );
+      if (!targetRes.ok) {
+        droppedCount += 1;
+        errors.push(`Could not find "${action.target}".`);
+        continue;
+      }
+      const targetSet = new Set(targetRes.ids);
       working = working.map((el) => {
-        if (el.id === targetRes.id) {
+        if (targetSet.has(el.id)) {
           return {
             ...el,
             ...(action.color !== undefined
@@ -456,7 +482,8 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         if (
           action.label !== undefined &&
           el.type === "text" &&
-          el.containerId === targetRes.id
+          el.containerId &&
+          targetSet.has(el.containerId)
         ) {
           return {
             ...el,
@@ -472,7 +499,7 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
     }
 
     if (action.type === "move_element") {
-      const targetRes = resolveTarget(
+      const targetRes = resolveTargets(
         action.target,
         working,
         tempIds,
@@ -483,8 +510,9 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         errors.push(`Could not find "${action.target}".`);
         continue;
       }
-      const targetEl = working.find((el) => el.id === targetRes.id);
-      if (!targetEl) {
+      const targetSet = new Set(targetRes.ids);
+      const firstTarget = working.find((el) => targetSet.has(el.id));
+      if (!firstTarget) {
         droppedCount += 1;
         errors.push(`Could not find "${action.target}".`);
         continue;
@@ -493,8 +521,8 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
       let dx = 0;
       let dy = 0;
       if (action.x !== undefined || action.y !== undefined) {
-        dx = (action.x ?? targetEl.x) - targetEl.x;
-        dy = (action.y ?? targetEl.y) - targetEl.y;
+        dx = (action.x ?? firstTarget.x) - firstTarget.x;
+        dy = (action.y ?? firstTarget.y) - firstTarget.y;
       } else if (action.direction) {
         const delta = directionDelta(
           action.direction,
@@ -505,7 +533,10 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
       }
 
       working = working.map((el) => {
-        if (el.id === targetRes.id || el.containerId === targetRes.id) {
+        if (
+          targetSet.has(el.id) ||
+          (el.containerId && targetSet.has(el.containerId))
+        ) {
           return {
             ...el,
             x: el.x + dx,
@@ -520,7 +551,7 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
     }
 
     if (action.type === "delete_element") {
-      const targetRes = resolveTarget(
+      const targetRes = resolveTargets(
         action.target,
         working,
         tempIds,
@@ -531,18 +562,24 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         errors.push(`Could not find "${action.target}".`);
         continue;
       }
+      const targetSet = new Set(targetRes.ids);
       working = working.map((el) => {
-        const isTarget = el.id === targetRes.id;
-        const isBoundLabel = el.containerId === targetRes.id;
+        const isTarget = targetSet.has(el.id);
+        const isBoundLabel = Boolean(
+          el.containerId && targetSet.has(el.containerId),
+        );
         const isConnectedArrow =
           el.type === "arrow" &&
-          (el.startBinding?.elementId === targetRes.id ||
-            el.endBinding?.elementId === targetRes.id);
+          ((el.startBinding?.elementId &&
+            targetSet.has(el.startBinding.elementId)) ||
+            (el.endBinding?.elementId &&
+              targetSet.has(el.endBinding.elementId)));
         if (isTarget || isBoundLabel || isConnectedArrow) {
           return { ...el, isDeleted: true };
         }
         return el;
       });
+      nextSelectedIds = {};
       appliedCount += 1;
       mutated = true;
       continue;
@@ -661,8 +698,14 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
     droppedCount += 1;
   }
 
-  if (mutated) {
-    api.updateScene({ elements: working, captureUpdate: "IMMEDIATELY" });
+  if (mutated || nextSelectedIds !== undefined) {
+    api.updateScene({
+      ...(mutated ? { elements: working } : {}),
+      ...(nextSelectedIds !== undefined
+        ? { appState: { selectedElementIds: nextSelectedIds } }
+        : {}),
+      captureUpdate: "IMMEDIATELY",
+    });
     if (createdAll.length > 0) {
       api.scrollToContent?.(createdAll, {
         fitToViewport: false,
