@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Moon, Sun } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { CanvasErrorBoundary } from "@/components/canvas-error-boundary";
 import { CommandBar, type CommandRunResult } from "@/components/command-bar";
 import type {
@@ -35,8 +35,52 @@ const ExcalidrawCanvas = dynamic(
   },
 );
 
+const THEME_STORAGE_KEY = "voice-canvas-theme";
+const themeListeners = new Set<() => void>();
+
+function subscribeTheme(listener: () => void): () => void {
+  themeListeners.add(listener);
+  const handleStorage = (event: StorageEvent): void => {
+    if (event.key === THEME_STORAGE_KEY) {
+      listener();
+    }
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    themeListeners.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function getThemeSnapshot(): CanvasTheme {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark"
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function getServerThemeSnapshot(): CanvasTheme {
+  return "light";
+}
+
+function setStoredTheme(next: CanvasTheme): void {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+  themeListeners.forEach((listener) => listener());
+}
+
 export function CanvasShell() {
-  const [theme, setTheme] = useState<CanvasTheme>("light");
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot,
+  );
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
@@ -147,7 +191,7 @@ export function CanvasShell() {
   );
 
   const toggleTheme = (): void => {
-    setTheme((current) => (current === "light" ? "dark" : "light"));
+    setStoredTheme(theme === "light" ? "dark" : "light");
   };
 
   return (
