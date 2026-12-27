@@ -1,4 +1,4 @@
-import type { CanvasSnapshot } from "@/lib/actions/schema";
+import type { CanvasSnapshot } from "@/lib/actions/types";
 
 const MASTER_PROMPT_TEMPLATE = `You convert a user's drawing command into a JSON list of actions for a diagram canvas.
 

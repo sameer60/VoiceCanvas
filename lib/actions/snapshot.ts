@@ -1,5 +1,5 @@
-import type { CanvasSnapshot, SnapshotElement } from "./schema";
 import { getCustomData } from "./shapes";
+import type { CanvasSnapshot, SnapshotElement } from "./types";
 
 interface ArrowBindingLike {
   elementId?: string;

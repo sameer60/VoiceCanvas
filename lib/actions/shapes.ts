@@ -1,76 +1,30 @@
-import type { ShapeKind } from "./schema";
-
-export type CompositeShapeKind =
-  | "browser"
-  | "database"
-  | "server"
-  | "cloud"
-  | "queue";
-
-export type VoiceCanvasRole = "anchor" | "part" | "label";
-
-export interface VoiceCanvasCustomData {
-  voiceCanvasGroup: string;
-  voiceCanvasRole: VoiceCanvasRole;
-  voiceCanvasKind: CompositeShapeKind;
-  voiceCanvasFillable?: boolean;
-}
-
-export type CompositeElementSkeleton =
-  | {
-      type: "rectangle" | "ellipse" | "diamond";
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      strokeColor: string;
-      backgroundColor: string;
-      fillStyle: "solid";
-      strokeWidth: number;
-      roundness?: { type: 3 } | null;
-      groupIds: string[];
-      customData: VoiceCanvasCustomData;
-      label?: { text: string; fontSize: number; strokeColor?: string };
-    }
-  | {
-      type: "line";
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      strokeColor: string;
-      backgroundColor?: string;
-      fillStyle?: "solid";
-      strokeWidth: number;
-      roundness?: { type: 2 } | null;
-      points: [number, number][];
-      groupIds: string[];
-      customData: VoiceCanvasCustomData;
-    }
-  | {
-      type: "text";
-      x: number;
-      y: number;
-      text: string;
-      fontSize: number;
-      strokeColor: string;
-      textAlign: "left" | "center" | "right";
-      groupIds: string[];
-      customData: VoiceCanvasCustomData;
-    };
-
-const DEFAULT_STROKE = "#1C1917";
-const DEFAULT_WHITE = "#FFFFFF";
-const DEFAULT_DB_FILL = "#CBD5E1";
-const DEFAULT_DB_DOT_FILL = "#94A3B8";
-
-const COMPOSITE_SHAPE_SET = new Set<ShapeKind>([
-  "browser",
-  "database",
-  "server",
-  "cloud",
-  "queue",
-]);
+import {
+  BROWSER_DOT_OFFSETS,
+  BROWSER_DOT_SIZE,
+  BROWSER_TITLE_BAR_HEIGHT,
+  CLOUD_POINTS,
+  COMPOSITE_SHAPE_SET,
+  DATABASE_CURVE_DIP,
+  DATABASE_DOT_SIZE,
+  DATABASE_LID_HEIGHT,
+  DEFAULT_DB_DOT_FILL,
+  DEFAULT_DB_FILL,
+  DEFAULT_HEIGHT,
+  DEFAULT_STROKE,
+  DEFAULT_WHITE,
+  DEFAULT_WIDTH,
+  QUEUE_DIVIDER_OFFSETS,
+  SERVER_LED_SIZE,
+  SHAPE_DIMENSIONS,
+} from "./constants";
+import type {
+  BuildCompositeShapeOptions,
+  CompositeElementSkeleton,
+  CompositeShapeKind,
+  ShapeKind,
+  VoiceCanvasCustomData,
+  VoiceCanvasRole,
+} from "./types";
 
 let groupSeq = 0;
 
@@ -89,25 +43,17 @@ export function getShapeDimensions(shape: ShapeKind): {
   width: number;
   height: number;
 } {
-  switch (shape) {
-    case "browser":
-      return { width: 200, height: 140 };
-    case "database":
-      return { width: 110, height: 120 };
-    case "server":
-      return { width: 180, height: 104 };
-    case "cloud":
-      return { width: 220, height: 112 };
-    case "queue":
-      return { width: 190, height: 76 };
-    default:
-      return { width: 180, height: 80 };
-  }
+  return (
+    SHAPE_DIMENSIONS[shape] ?? {
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+    }
+  );
 }
 
-export function getCustomData(
-  element: { customData?: Record<string, unknown> },
-): VoiceCanvasCustomData | null {
+export function getCustomData(element: {
+  customData?: Record<string, unknown>;
+}): VoiceCanvasCustomData | null {
   const raw = element.customData;
   if (!raw || typeof raw !== "object") {
     return null;
@@ -163,16 +109,6 @@ function buildLabelHost(options: {
   };
 }
 
-export interface BuildCompositeShapeOptions {
-  kind: CompositeShapeKind;
-  x: number;
-  y: number;
-  label: string;
-  color?: string;
-  strokeColor?: string;
-  groupId?: string;
-}
-
 export function buildCompositeShapeSkeletons(
   options: BuildCompositeShapeOptions,
 ): CompositeElementSkeleton[] {
@@ -194,9 +130,7 @@ export function buildCompositeShapeSkeletons(
   if (kind === "browser") {
     const { width, height } = getShapeDimensions("browser");
     const fill = options.color ?? DEFAULT_WHITE;
-    const barHeight = 28;
-    const dotSize = 11;
-    const dotY = y + (barHeight - dotSize) / 2;
+    const dotY = y + (BROWSER_TITLE_BAR_HEIGHT - BROWSER_DOT_SIZE) / 2;
 
     return [
       {
@@ -216,7 +150,7 @@ export function buildCompositeShapeSkeletons(
       {
         type: "line",
         x,
-        y: y + barHeight,
+        y: y + BROWSER_TITLE_BAR_HEIGHT,
         width,
         height: 0,
         strokeColor: stroke,
@@ -228,13 +162,13 @@ export function buildCompositeShapeSkeletons(
         groupIds,
         customData: meta("part"),
       },
-      ...[12, 28, 44].map(
+      ...BROWSER_DOT_OFFSETS.map(
         (offset): CompositeElementSkeleton => ({
           type: "ellipse",
           x: x + offset,
           y: dotY,
-          width: dotSize,
-          height: dotSize,
+          width: BROWSER_DOT_SIZE,
+          height: BROWSER_DOT_SIZE,
           strokeColor: stroke,
           backgroundColor: DEFAULT_WHITE,
           fillStyle: "solid",
@@ -245,9 +179,9 @@ export function buildCompositeShapeSkeletons(
       ),
       buildLabelHost({
         x: x + 8,
-        y: y + barHeight,
+        y: y + BROWSER_TITLE_BAR_HEIGHT,
         width: width - 16,
-        height: height - barHeight,
+        height: height - BROWSER_TITLE_BAR_HEIGHT,
         label,
         fontSize: 15,
         strokeColor: stroke,
@@ -260,13 +194,10 @@ export function buildCompositeShapeSkeletons(
   if (kind === "database") {
     const { width, height } = getShapeDimensions("database");
     const fill = options.color ?? DEFAULT_DB_FILL;
-    const lidHeight = 24;
-    const bodyTop = y + lidHeight / 2;
-    const bodyHeight = height - lidHeight;
+    const bodyTop = y + DATABASE_LID_HEIGHT / 2;
+    const bodyHeight = height - DATABASE_LID_HEIGHT;
     const bandHeight = bodyHeight / 3;
-    const dotSize = 14;
-    const dotX = x + width / 2 - dotSize / 2;
-    const curveDip = 8;
+    const dotX = x + width / 2 - DATABASE_DOT_SIZE / 2;
 
     return [
       {
@@ -300,9 +231,9 @@ export function buildCompositeShapeSkeletons(
       {
         type: "ellipse",
         x,
-        y: y + height - lidHeight,
+        y: y + height - DATABASE_LID_HEIGHT,
         width,
-        height: lidHeight,
+        height: DATABASE_LID_HEIGHT,
         strokeColor: stroke,
         backgroundColor: fill,
         fillStyle: "solid",
@@ -346,13 +277,13 @@ export function buildCompositeShapeSkeletons(
           x,
           y: bodyTop + band * bandHeight,
           width,
-          height: curveDip,
+          height: DATABASE_CURVE_DIP,
           strokeColor: stroke,
           strokeWidth: 2,
           roundness: { type: 2 },
           points: [
             [0, 0],
-            [width / 2, curveDip],
+            [width / 2, DATABASE_CURVE_DIP],
             [width, 0],
           ],
           groupIds,
@@ -364,7 +295,7 @@ export function buildCompositeShapeSkeletons(
         x,
         y,
         width,
-        height: lidHeight,
+        height: DATABASE_LID_HEIGHT,
         strokeColor: stroke,
         backgroundColor: DEFAULT_WHITE,
         fillStyle: "solid",
@@ -376,9 +307,14 @@ export function buildCompositeShapeSkeletons(
         (band): CompositeElementSkeleton => ({
           type: "ellipse",
           x: dotX,
-          y: bodyTop + band * bandHeight + bandHeight / 2 - dotSize / 2 + 2,
-          width: dotSize,
-          height: dotSize,
+          y:
+            bodyTop +
+            band * bandHeight +
+            bandHeight / 2 -
+            DATABASE_DOT_SIZE / 2 +
+            2,
+          width: DATABASE_DOT_SIZE,
+          height: DATABASE_DOT_SIZE,
           strokeColor: stroke,
           backgroundColor: DEFAULT_DB_DOT_FILL,
           fillStyle: "solid",
@@ -405,7 +341,6 @@ export function buildCompositeShapeSkeletons(
     const { width, height } = getShapeDimensions("server");
     const fill = options.color ?? DEFAULT_WHITE;
     const slotHeight = height / 3;
-    const ledSize = 8;
 
     return [
       {
@@ -443,9 +378,9 @@ export function buildCompositeShapeSkeletons(
         (slot): CompositeElementSkeleton => ({
           type: "ellipse",
           x: x + width - 22,
-          y: y + slot * slotHeight + (slotHeight - ledSize) / 2,
-          width: ledSize,
-          height: ledSize,
+          y: y + slot * slotHeight + (slotHeight - SERVER_LED_SIZE) / 2,
+          width: SERVER_LED_SIZE,
+          height: SERVER_LED_SIZE,
           strokeColor: stroke,
           backgroundColor: DEFAULT_DB_DOT_FILL,
           fillStyle: "solid",
@@ -471,24 +406,10 @@ export function buildCompositeShapeSkeletons(
   if (kind === "cloud") {
     const { width, height } = getShapeDimensions("cloud");
     const fill = options.color ?? DEFAULT_WHITE;
-    const cloudPoints: [number, number][] = [
-      [40, 100],
-      [10, 88],
-      [8, 56],
-      [36, 38],
-      [62, 12],
-      [110, 8],
-      [158, 14],
-      [184, 38],
-      [212, 56],
-      [210, 88],
-      [180, 100],
-      [40, 100],
-    ];
-    const minX = Math.min(...cloudPoints.map(([px]) => px));
-    const minY = Math.min(...cloudPoints.map(([, py]) => py));
-    const maxX = Math.max(...cloudPoints.map(([px]) => px));
-    const maxY = Math.max(...cloudPoints.map(([, py]) => py));
+    const minX = Math.min(...CLOUD_POINTS.map(([px]) => px));
+    const minY = Math.min(...CLOUD_POINTS.map(([, py]) => py));
+    const maxX = Math.max(...CLOUD_POINTS.map(([px]) => px));
+    const maxY = Math.max(...CLOUD_POINTS.map(([, py]) => py));
 
     return [
       {
@@ -516,7 +437,7 @@ export function buildCompositeShapeSkeletons(
         fillStyle: "solid",
         strokeWidth: 2,
         roundness: { type: 2 },
-        points: cloudPoints.map(([px, py]) => [px - minX, py - minY]),
+        points: CLOUD_POINTS.map(([px, py]) => [px - minX, py - minY]),
         groupIds,
         customData: meta("part", true),
       },
@@ -534,10 +455,8 @@ export function buildCompositeShapeSkeletons(
     ];
   }
 
-  // queue
   const { width, height } = getShapeDimensions("queue");
   const fill = options.color ?? DEFAULT_WHITE;
-  const dividerOffsets = [48, 95, 142];
 
   return [
     {
@@ -554,7 +473,7 @@ export function buildCompositeShapeSkeletons(
       groupIds,
       customData: meta("anchor", true),
     },
-    ...dividerOffsets.map(
+    ...QUEUE_DIVIDER_OFFSETS.map(
       (offset): CompositeElementSkeleton => ({
         type: "line",
         x: x + offset,

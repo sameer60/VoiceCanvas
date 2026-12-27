@@ -1,8 +1,5 @@
-import {
-  parseActionsFromUnknown,
-  type CanvasSnapshot,
-  type CommandResponse,
-} from "@/lib/actions/schema";
+import { parseActionsFromUnknown } from "@/lib/actions/schema";
+import type { CanvasSnapshot, CommandResponse } from "@/lib/actions/types";
 import { buildCommandPrompt } from "./prompts";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";

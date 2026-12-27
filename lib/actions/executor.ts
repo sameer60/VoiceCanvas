@@ -1,120 +1,32 @@
 import { layoutNewElements, type LayoutPosition } from "@/lib/layout";
+import {
+  DEFAULT_FILL,
+  DEFAULT_HEIGHT,
+  DEFAULT_HORIZONTAL_STEP,
+  DEFAULT_MOVE_DISTANCE,
+  DEFAULT_STROKE,
+  DEFAULT_VERTICAL_STEP,
+  DEFAULT_WIDTH,
+  MIN_INSERT_ARROW_GAP,
+  OFFSET_STEP,
+} from "./constants";
 import { resolveTarget, resolveTargets } from "./resolve";
-import type {
-  AddShapeAction,
-  DiagramAction,
-  Direction,
-  InsertBetweenShapeSpec,
-} from "./schema";
 import {
   buildCompositeShapeSkeletons,
   getCustomData,
   getShapeDimensions,
   isCompositeShape,
-  type CompositeElementSkeleton,
 } from "./shapes";
-
-const DEFAULT_WIDTH = 180;
-const DEFAULT_HEIGHT = 80;
-const DEFAULT_MOVE_DISTANCE = 120;
-const DEFAULT_HORIZONTAL_STEP = 300;
-const DEFAULT_VERTICAL_STEP = 180;
-const MIN_INSERT_ARROW_GAP = 80;
-const DEFAULT_STROKE = "#1C1917";
-const DEFAULT_FILL = "#FFFFFF";
-const OFFSET_STEP = 28;
-
-export interface ArrowBindingLike {
-  elementId: string;
-}
-
-export interface ExcalidrawSceneElementLike {
-  id: string;
-  type: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  backgroundColor?: string;
-  strokeColor?: string;
-  isDeleted?: boolean;
-  containerId?: string | null;
-  text?: string;
-  originalText?: string;
-  groupIds?: readonly string[];
-  customData?: Record<string, unknown>;
-  startBinding?: ArrowBindingLike | null;
-  endBinding?: ArrowBindingLike | null;
-}
-
-export type ExcalidrawElementSkeletonLike =
-  | {
-      type: "rectangle" | "ellipse" | "diamond";
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      strokeColor: string;
-      backgroundColor: string;
-      fillStyle: "solid";
-      roundness?: { type: 3 };
-      label: { text: string; fontSize: number };
-    }
-  | {
-      type: "text";
-      x: number;
-      y: number;
-      text: string;
-      fontSize: number;
-      strokeColor: string;
-    }
-  | {
-      type: "arrow";
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      strokeColor: string;
-      points: [number, number][];
-      start: { id: string };
-      end: { id: string };
-      endArrowhead: "arrow";
-      label?: { text: string; fontSize: number };
-    }
-  | CompositeElementSkeleton;
-
-export interface ExcalidrawApiLike<
-  TElement extends ExcalidrawSceneElementLike = ExcalidrawSceneElementLike,
-> {
-  getSceneElements: () => readonly TElement[];
-  getAppState: () => {
-    scrollX?: number;
-    scrollY?: number;
-    zoom?: { value: number };
-    width?: number;
-    height?: number;
-    selectedElementIds?: Readonly<Record<string, boolean | undefined>>;
-  };
-  updateScene: (sceneData: {
-    elements?: readonly TElement[];
-    appState?: {
-      selectedElementIds: Record<string, true>;
-    };
-    captureUpdate?: "IMMEDIATELY" | "EVENTUALLY" | "NEVER";
-  }) => void;
-  scrollToContent?: (
-    target?: readonly TElement[],
-    opts?: { fitToViewport?: boolean; animate?: boolean },
-  ) => void;
-}
-
-export interface ExecutionResult {
-  appliedCount: number;
-  createdCount: number;
-  clarifyQuestion: string | null;
-  droppedCount: number;
-  errors: string[];
-}
+import type {
+  AddShapeAction,
+  DiagramAction,
+  Direction,
+  ExcalidrawApiLike,
+  ExcalidrawElementSkeletonLike,
+  ExcalidrawSceneElementLike,
+  ExecutionResult,
+  InsertBetweenShapeSpec,
+} from "./types";
 
 function getViewportCenter(
   appState: ReturnType<ExcalidrawApiLike["getAppState"]>,

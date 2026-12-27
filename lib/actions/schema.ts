@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DiagramAction, ParsedActionsResult } from "./types";
 
 export const ShapeKindSchema = z.enum([
   "rectangle",
@@ -101,22 +102,6 @@ export const DiagramActionSchema = z.discriminatedUnion("type", [
   ClarifyActionSchema,
 ]);
 
-export type ShapeKind = z.infer<typeof ShapeKindSchema>;
-export type PositionHint = z.infer<typeof PositionHintSchema>;
-export type Direction = z.infer<typeof DirectionSchema>;
-export type AddShapeAction = z.infer<typeof AddShapeActionSchema>;
-export type AddArrowAction = z.infer<typeof AddArrowActionSchema>;
-export type UpdateElementAction = z.infer<typeof UpdateElementActionSchema>;
-export type MoveElementAction = z.infer<typeof MoveElementActionSchema>;
-export type DeleteElementAction = z.infer<typeof DeleteElementActionSchema>;
-export type SelectElementsAction = z.infer<typeof SelectElementsActionSchema>;
-export type InsertBetweenShapeSpec = z.infer<
-  typeof InsertBetweenShapeSpecSchema
->;
-export type InsertBetweenAction = z.infer<typeof InsertBetweenActionSchema>;
-export type ClarifyAction = z.infer<typeof ClarifyActionSchema>;
-export type DiagramAction = z.infer<typeof DiagramActionSchema>;
-
 export const SnapshotElementSchema = z.object({
   id: z.string().min(1),
   type: z.string().min(1),
@@ -135,28 +120,15 @@ export const CanvasSnapshotSchema = z.object({
   selectedIds: z.array(z.string()),
 });
 
-export type SnapshotElement = z.infer<typeof SnapshotElementSchema>;
-export type CanvasSnapshot = z.infer<typeof CanvasSnapshotSchema>;
-
 export const CommandRequestSchema = z.object({
   command: z.string().trim().min(1).max(500),
   snapshot: CanvasSnapshotSchema,
 });
 
-export type CommandRequest = z.infer<typeof CommandRequestSchema>;
-
 export const CommandResponseSchema = z.object({
   actions: z.array(DiagramActionSchema),
   droppedCount: z.number().int().nonnegative().default(0),
 });
-
-export type CommandResponse = z.infer<typeof CommandResponseSchema>;
-
-export interface ParsedActionsResult {
-  actions: DiagramAction[];
-  droppedCount: number;
-  errors: string[];
-}
 
 export function parseActionsFromUnknown(raw: unknown): ParsedActionsResult {
   const container =
