@@ -42,6 +42,7 @@ describe("buildCommandPrompt", () => {
     }
     expect(prompt).toContain('"shape":"browser","label":"Client"');
     expect(prompt).toContain('"shape":"database","label":"Database"');
+    expect(prompt).toContain('"set_theme"');
   });
 });
 

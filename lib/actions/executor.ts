@@ -381,6 +381,7 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
   let createdCount = 0;
   let droppedCount = 0;
   let clarifyQuestion: string | null = null;
+  let nextTheme: "light" | "dark" | "toggle" | undefined;
   let mutated = false;
   let nextSelectedIds: Record<string, true> | undefined;
   const errors: string[] = [];
@@ -388,6 +389,12 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
   for (const action of actions) {
     if (action.type === "clarify") {
       clarifyQuestion = action.question;
+      continue;
+    }
+
+    if (action.type === "set_theme") {
+      nextTheme = action.theme;
+      appliedCount += 1;
       continue;
     }
 
@@ -779,5 +786,6 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
     clarifyQuestion,
     droppedCount,
     errors,
+    ...(nextTheme !== undefined ? { nextTheme } : {}),
   };
 }

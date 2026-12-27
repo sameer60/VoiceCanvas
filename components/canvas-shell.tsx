@@ -278,6 +278,23 @@ export function CanvasShell() {
         return { ok: true, message: result.clarifyQuestion, isClarify: true };
       }
 
+      if (result.nextTheme) {
+        const targetTheme: CanvasTheme =
+          result.nextTheme === "toggle"
+            ? theme === "light"
+              ? "dark"
+              : "light"
+            : result.nextTheme;
+        setStoredTheme(targetTheme);
+
+        if (result.appliedCount === 1) {
+          return {
+            ok: true,
+            message: `Switched to ${targetTheme} theme`,
+          };
+        }
+      }
+
       if (result.appliedCount === 0) {
         return {
           ok: false,
@@ -297,7 +314,7 @@ export function CanvasShell() {
         message: droppedTotal > 0 ? `${base} (${droppedTotal} skipped)` : base,
       };
     },
-    [],
+    [theme],
   );
 
   const toggleTheme = (): void => {

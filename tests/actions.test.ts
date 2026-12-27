@@ -662,4 +662,28 @@ describe("executeActions", () => {
       selectedElementIds: {},
     });
   });
+
+  it("parses and returns set_theme without mutating canvas elements", () => {
+    const parsed = parseActionsFromUnknown({
+      actions: [{ type: "set_theme", theme: "dark" }],
+    });
+    expect(parsed.droppedCount).toBe(0);
+    expect(parsed.actions).toEqual([{ type: "set_theme", theme: "dark" }]);
+
+    const updateScene = vi.fn();
+    const res = executeActions(
+      {
+        getSceneElements: () => [],
+        getAppState: () => ({}),
+        updateScene,
+      },
+      parsed.actions,
+      mockConverter,
+    );
+
+    expect(res.appliedCount).toBe(1);
+    expect(res.droppedCount).toBe(0);
+    expect(res.nextTheme).toBe("dark");
+    expect(updateScene).not.toHaveBeenCalled();
+  });
 });

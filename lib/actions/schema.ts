@@ -91,6 +91,11 @@ export const ClarifyActionSchema = z.object({
   question: z.string().min(1).max(240),
 });
 
+export const SetThemeActionSchema = z.object({
+  type: z.literal("set_theme"),
+  theme: z.enum(["light", "dark", "toggle"]),
+});
+
 export const DiagramActionSchema = z.discriminatedUnion("type", [
   AddShapeActionSchema,
   AddArrowActionSchema,
@@ -100,6 +105,7 @@ export const DiagramActionSchema = z.discriminatedUnion("type", [
   SelectElementsActionSchema,
   InsertBetweenActionSchema,
   ClarifyActionSchema,
+  SetThemeActionSchema,
 ]);
 
 export const SnapshotElementSchema = z.object({

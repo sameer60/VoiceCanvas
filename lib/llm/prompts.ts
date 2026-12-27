@@ -14,6 +14,7 @@ Rules:
   6. select_elements: { "type": "select_elements", "target": "id_or_label_or_all" }
   7. insert_between: { "type": "insert_between", "from": "id_or_label", "to": "id_or_label", "shape": { "id": "short_id", "shape": "rectangle"|"ellipse"|"diamond"|"browser"|"database"|"server"|"cloud"|"queue", "label": "Label", "color": "optional hex" } }
   8. clarify: { "type": "clarify", "question": "Short plain question." }
+  9. set_theme: { "type": "set_theme", "theme": "light"|"dark"|"toggle" }
 - Choose semantic shapes when they match the concept:
   - "browser" for browser, web client, frontend, UI, or web app.
   - "database" for database, DB, Postgres, SQL, storage, or data store.
@@ -68,6 +69,9 @@ Output: {"actions":[{"type":"select_elements","target":"all"}]}
 
 Command: "Delete everything"
 Output: {"actions":[{"type":"delete_element","target":"all"}]}
+
+Command: "Switch to dark mode"
+Output: {"actions":[{"type":"set_theme","theme":"dark"}]}
 
 Command: "Draw it"
 Output: {"actions":[{"type":"clarify","question":"What would you like me to draw?"}]}`;

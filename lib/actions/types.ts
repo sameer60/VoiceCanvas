@@ -14,6 +14,7 @@ import type {
   MoveElementActionSchema,
   PositionHintSchema,
   SelectElementsActionSchema,
+  SetThemeActionSchema,
   ShapeKindSchema,
   SnapshotElementSchema,
   UpdateElementActionSchema,
@@ -33,6 +34,7 @@ export type InsertBetweenShapeSpec = z.infer<
 >;
 export type InsertBetweenAction = z.infer<typeof InsertBetweenActionSchema>;
 export type ClarifyAction = z.infer<typeof ClarifyActionSchema>;
+export type SetThemeAction = z.infer<typeof SetThemeActionSchema>;
 export type DiagramAction = z.infer<typeof DiagramActionSchema>;
 export type SnapshotElement = z.infer<typeof SnapshotElementSchema>;
 export type CanvasSnapshot = z.infer<typeof CanvasSnapshotSchema>;
@@ -204,4 +206,5 @@ export interface ExecutionResult {
   clarifyQuestion: string | null;
   droppedCount: number;
   errors: string[];
+  nextTheme?: "light" | "dark" | "toggle";
 }
