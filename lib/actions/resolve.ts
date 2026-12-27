@@ -1,9 +1,12 @@
+import { getCustomData } from "./shapes";
+
 export interface ResolvableElement {
   id: string;
   type: string;
   isDeleted?: boolean;
   containerId?: string | null;
   text?: string;
+  customData?: Record<string, unknown>;
 }
 
 export type ResolveTargetResult =
@@ -17,10 +20,29 @@ function normalizeLabel(value: string): string {
     .replace(/\s+/g, " ");
 }
 
+function isSelectable(element: ResolvableElement): boolean {
+  if (element.type === "text" && element.containerId) {
+    return false;
+  }
+  const meta = getCustomData(element);
+  if (meta && meta.voiceCanvasRole !== "anchor") {
+    return false;
+  }
+  return true;
+}
+
 function getElementLabel(
   element: ResolvableElement,
   labelsByContainer: Map<string, string>,
+  labelsByGroup: Map<string, string>,
 ): string | null {
+  const meta = getCustomData(element);
+  if (meta) {
+    const groupLabel = labelsByGroup.get(meta.voiceCanvasGroup);
+    if (groupLabel) {
+      return groupLabel;
+    }
+  }
   const bound = labelsByContainer.get(element.id);
   if (bound) {
     return bound;
@@ -81,9 +103,7 @@ export function resolveTargets(
   }
 
   const normalized = normalizeLabel(trimmed);
-  const selectable = active.filter(
-    (el) => !(el.type === "text" && el.containerId),
-  );
+  const selectable = active.filter(isSelectable);
 
   if (isAllKeyword(normalized)) {
     if (selectable.length === 0) {
@@ -130,9 +150,7 @@ export function resolveTarget(
   }
 
   const normalized = normalizeLabel(trimmed);
-  const selectable = active.filter(
-    (el) => !(el.type === "text" && el.containerId),
-  );
+  const selectable = active.filter(isSelectable);
 
   if (normalized === "selection" || normalized === "selected") {
     const selected = selectable.filter((el) => selectedIds.includes(el.id));
@@ -146,14 +164,33 @@ export function resolveTarget(
   }
 
   const labelsByContainer = new Map<string, string>();
+  const labelsByGroup = new Map<string, string>();
   for (const el of active) {
     if (el.type === "text" && el.containerId && typeof el.text === "string") {
       labelsByContainer.set(el.containerId, el.text.trim());
     }
+    const meta = getCustomData(el);
+    if (
+      meta?.voiceCanvasRole === "label" &&
+      el.type === "text" &&
+      typeof el.text === "string"
+    ) {
+      labelsByGroup.set(meta.voiceCanvasGroup, el.text.trim());
+    }
+  }
+
+  for (const el of active) {
+    const meta = getCustomData(el);
+    if (meta?.voiceCanvasRole === "label" && el.type !== "text") {
+      const bound = labelsByContainer.get(el.id);
+      if (bound) {
+        labelsByGroup.set(meta.voiceCanvasGroup, bound);
+      }
+    }
   }
 
   const exactMatches = selectable.filter((el) => {
-    const label = getElementLabel(el, labelsByContainer);
+    const label = getElementLabel(el, labelsByContainer, labelsByGroup);
     return label !== null && normalizeLabel(label) === normalized;
   });
 
@@ -165,7 +202,7 @@ export function resolveTarget(
   }
 
   const partialMatches = selectable.filter((el) => {
-    const label = getElementLabel(el, labelsByContainer);
+    const label = getElementLabel(el, labelsByContainer, labelsByGroup);
     return label !== null && normalizeLabel(label).includes(normalized);
   });
 

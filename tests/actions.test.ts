@@ -42,29 +42,49 @@ function mockConverter(
         },
       ];
     }
-    return [
-      {
-        id: `shape-${seq}`,
-        type: skeleton.type,
-        x: skeleton.x,
-        y: skeleton.y,
-        width: skeleton.width,
-        height: skeleton.height,
-        backgroundColor: skeleton.backgroundColor,
-        strokeColor: skeleton.strokeColor,
-      },
-      {
-        id: `label-${seq}`,
-        type: "text",
-        containerId: `shape-${seq}`,
-        x: skeleton.x + 10,
-        y: skeleton.y + 10,
-        width: 80,
-        height: 20,
-        text: skeleton.label.text,
-        originalText: skeleton.label.text,
-      },
-    ];
+    if (skeleton.type === "line") {
+      return [
+        {
+          id: `line-${seq}`,
+          type: "line",
+          x: skeleton.x,
+          y: skeleton.y,
+          width: skeleton.width,
+          height: skeleton.height,
+          strokeColor: skeleton.strokeColor,
+          backgroundColor: skeleton.backgroundColor,
+          groupIds: skeleton.groupIds,
+          customData: skeleton.customData as unknown as Record<string, unknown>,
+        },
+      ];
+    }
+    const base: ExcalidrawSceneElementLike = {
+      id: `shape-${seq}`,
+      type: skeleton.type,
+      x: skeleton.x,
+      y: skeleton.y,
+      width: skeleton.width,
+      height: skeleton.height,
+      backgroundColor: skeleton.backgroundColor,
+      strokeColor: skeleton.strokeColor,
+    };
+    if ("label" in skeleton && skeleton.label) {
+      return [
+        base,
+        {
+          id: `label-${seq}`,
+          type: "text",
+          containerId: `shape-${seq}`,
+          x: skeleton.x + 10,
+          y: skeleton.y + 10,
+          width: 80,
+          height: 20,
+          text: skeleton.label.text,
+          originalText: skeleton.label.text,
+        },
+      ];
+    }
+    return [base];
   });
 }
 

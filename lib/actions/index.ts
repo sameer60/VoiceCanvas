@@ -51,4 +51,14 @@ export {
   type SnapshotElement,
   type UpdateElementAction,
 } from "./schema";
+export {
+  buildCompositeShapeSkeletons,
+  getCustomData,
+  getShapeDimensions,
+  isCompositeShape,
+  type CompositeElementSkeleton,
+  type CompositeShapeKind,
+  type VoiceCanvasCustomData,
+  type VoiceCanvasRole,
+} from "./shapes";
 export { buildCanvasSnapshot } from "./snapshot";

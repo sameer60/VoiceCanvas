@@ -6,6 +6,13 @@ import type {
   Direction,
   InsertBetweenShapeSpec,
 } from "./schema";
+import {
+  buildCompositeShapeSkeletons,
+  getCustomData,
+  getShapeDimensions,
+  isCompositeShape,
+  type CompositeElementSkeleton,
+} from "./shapes";
 
 const DEFAULT_WIDTH = 180;
 const DEFAULT_HEIGHT = 80;
@@ -34,6 +41,8 @@ export interface ExcalidrawSceneElementLike {
   containerId?: string | null;
   text?: string;
   originalText?: string;
+  groupIds?: readonly string[];
+  customData?: Record<string, unknown>;
   startBinding?: ArrowBindingLike | null;
   endBinding?: ArrowBindingLike | null;
 }
@@ -71,7 +80,8 @@ export type ExcalidrawElementSkeletonLike =
       end: { id: string };
       endArrowhead: "arrow";
       label?: { text: string; fontSize: number };
-    };
+    }
+  | CompositeElementSkeleton;
 
 export interface ExcalidrawApiLike<
   TElement extends ExcalidrawSceneElementLike = ExcalidrawSceneElementLike,
@@ -125,9 +135,11 @@ function getShapePosition(
   position: AddShapeAction["position"],
   center: { x: number; y: number },
   existing: readonly ExcalidrawSceneElementLike[],
+  width = DEFAULT_WIDTH,
+  height = DEFAULT_HEIGHT,
 ): { x: number; y: number } {
-  const baseX = center.x - DEFAULT_WIDTH / 2;
-  const baseY = center.y - DEFAULT_HEIGHT / 2;
+  const baseX = center.x - width / 2;
+  const baseY = center.y - height / 2;
 
   switch (position) {
     case "left":
@@ -140,85 +152,128 @@ function getShapePosition(
       return { x: baseX, y: baseY + DEFAULT_VERTICAL_STEP };
     case "center":
     default: {
-      const collides = existing.some(
-        (el) =>
-          !el.isDeleted &&
-          !(el.type === "text" && el.containerId) &&
-          Math.abs(el.x - baseX) < DEFAULT_WIDTH / 2 &&
-          Math.abs(el.y - baseY) < DEFAULT_HEIGHT / 2,
-      );
+      const collides = existing.some((el) => {
+        if (el.isDeleted || (el.type === "text" && el.containerId)) {
+          return false;
+        }
+        const meta = getCustomData(el);
+        if (meta && meta.voiceCanvasRole !== "anchor") {
+          return false;
+        }
+        return (
+          Math.abs(el.x - baseX) < width / 2 &&
+          Math.abs(el.y - baseY) < height / 2
+        );
+      });
       if (!collides) {
         return { x: baseX, y: baseY };
       }
-      const activeCount = existing.filter(
-        (el) => !el.isDeleted && !(el.type === "text" && el.containerId),
-      ).length;
+      const activeCount = existing.filter((el) => {
+        if (el.isDeleted || (el.type === "text" && el.containerId)) {
+          return false;
+        }
+        const meta = getCustomData(el);
+        return !meta || meta.voiceCanvasRole === "anchor";
+      }).length;
       const offset = (activeCount % 5) * OFFSET_STEP;
       return { x: baseX + offset, y: baseY + offset };
     }
   }
 }
 
-function buildShapeSkeleton(
+function buildShapeSkeletons(
   action: AddShapeAction,
   center: { x: number; y: number },
   existing: readonly ExcalidrawSceneElementLike[],
   overridePosition?: LayoutPosition,
-): ExcalidrawElementSkeletonLike {
+): ExcalidrawElementSkeletonLike[] {
+  const { width, height } = getShapeDimensions(action.shape);
   const { x, y } =
-    overridePosition ?? getShapePosition(action.position, center, existing);
+    overridePosition ??
+    getShapePosition(action.position, center, existing, width, height);
 
-  if (action.shape === "text") {
-    return {
-      type: "text",
+  if (isCompositeShape(action.shape)) {
+    return buildCompositeShapeSkeletons({
+      kind: action.shape,
       x,
       y,
-      text: action.label,
-      fontSize: 16,
-      strokeColor: action.strokeColor ?? DEFAULT_STROKE,
-    };
+      label: action.label,
+      color: action.color,
+      strokeColor: action.strokeColor,
+    });
   }
 
-  return {
-    type: action.shape,
-    x,
-    y,
-    width: DEFAULT_WIDTH,
-    height: DEFAULT_HEIGHT,
-    strokeColor: action.strokeColor ?? DEFAULT_STROKE,
-    backgroundColor: action.color ?? DEFAULT_FILL,
-    fillStyle: "solid",
-    ...(action.shape === "rectangle" ? { roundness: { type: 3 } } : {}),
-    label: {
-      text: action.label,
-      fontSize: 16,
+  if (action.shape === "text") {
+    return [
+      {
+        type: "text",
+        x,
+        y,
+        text: action.label,
+        fontSize: 16,
+        strokeColor: action.strokeColor ?? DEFAULT_STROKE,
+      },
+    ];
+  }
+
+  return [
+    {
+      type: action.shape,
+      x,
+      y,
+      width,
+      height,
+      strokeColor: action.strokeColor ?? DEFAULT_STROKE,
+      backgroundColor: action.color ?? DEFAULT_FILL,
+      fillStyle: "solid",
+      ...(action.shape === "rectangle" ? { roundness: { type: 3 } } : {}),
+      label: {
+        text: action.label,
+        fontSize: 16,
+      },
     },
-  };
+  ];
 }
 
-function buildMidpointShapeSkeleton(
+function buildMidpointShapeSkeletons(
   spec: InsertBetweenShapeSpec,
   from: ExcalidrawSceneElementLike,
   to: ExcalidrawSceneElementLike,
-): ExcalidrawElementSkeletonLike {
+): ExcalidrawElementSkeletonLike[] {
+  const { width, height } = getShapeDimensions(spec.shape);
   const midX = (from.x + from.width / 2 + (to.x + to.width / 2)) / 2;
   const midY = (from.y + from.height / 2 + (to.y + to.height / 2)) / 2;
+  const x = midX - width / 2;
+  const y = midY - height / 2;
 
-  return {
-    type: spec.shape,
-    x: midX - DEFAULT_WIDTH / 2,
-    y: midY - DEFAULT_HEIGHT / 2,
-    width: DEFAULT_WIDTH,
-    height: DEFAULT_HEIGHT,
-    strokeColor: spec.strokeColor ?? DEFAULT_STROKE,
-    backgroundColor: spec.color ?? DEFAULT_FILL,
-    fillStyle: "solid",
-    ...(spec.shape === "rectangle" ? { roundness: { type: 3 } } : {}),
-    label: {
-      text: spec.label,
-      fontSize: 16,
+  if (isCompositeShape(spec.shape)) {
+    return buildCompositeShapeSkeletons({
+      kind: spec.shape,
+      x,
+      y,
+      label: spec.label,
+      color: spec.color,
+      strokeColor: spec.strokeColor,
+    });
+  }
+
+  return [
+    {
+      type: spec.shape,
+      x,
+      y,
+      width,
+      height,
+      strokeColor: spec.strokeColor ?? DEFAULT_STROKE,
+      backgroundColor: spec.color ?? DEFAULT_FILL,
+      fillStyle: "solid",
+      ...(spec.shape === "rectangle" ? { roundness: { type: 3 } } : {}),
+      label: {
+        text: spec.label,
+        fontSize: 16,
+      },
     },
-  };
+  ];
 }
 
 function buildArrowSkeleton(
@@ -299,13 +354,54 @@ export function buildRectangleSkeleton(
       height: DEFAULT_HEIGHT,
     });
   }
-  return buildShapeSkeleton(action, center, dummyExisting);
+  const [skeleton] = buildShapeSkeletons(action, center, dummyExisting);
+  return skeleton!;
 }
 
 function findPrimaryCreated<TElement extends ExcalidrawSceneElementLike>(
   created: readonly TElement[],
 ): TElement | undefined {
+  const anchor = created.find(
+    (el) => getCustomData(el)?.voiceCanvasRole === "anchor",
+  );
+  if (anchor) {
+    return anchor;
+  }
   return created.find((el) => !(el.type === "text" && el.containerId));
+}
+
+function collectGroupIds(
+  targetIds: ReadonlySet<string>,
+  elements: readonly ExcalidrawSceneElementLike[],
+): Set<string> {
+  const groups = new Set<string>();
+  for (const el of elements) {
+    if (!targetIds.has(el.id)) {
+      continue;
+    }
+    const meta = getCustomData(el);
+    if (meta) {
+      groups.add(meta.voiceCanvasGroup);
+    }
+  }
+  return groups;
+}
+
+function collectGroupMemberIds(
+  groupIds: ReadonlySet<string>,
+  elements: readonly ExcalidrawSceneElementLike[],
+): Set<string> {
+  const memberIds = new Set<string>();
+  if (groupIds.size === 0) {
+    return memberIds;
+  }
+  for (const el of elements) {
+    const meta = getCustomData(el);
+    if (meta && groupIds.has(meta.voiceCanvasGroup)) {
+      memberIds.add(el.id);
+    }
+  }
+  return memberIds;
 }
 
 export function executeActions<TElement extends ExcalidrawSceneElementLike>(
@@ -333,11 +429,14 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
   const autoPositions =
     newShapeActions.length >= 2
       ? layoutNewElements(
-          newShapeActions.map((action) => ({
-            id: action.id,
-            width: DEFAULT_WIDTH,
-            height: DEFAULT_HEIGHT,
-          })),
+          newShapeActions.map((action) => {
+            const dims = getShapeDimensions(action.shape);
+            return {
+              id: action.id,
+              width: dims.width,
+              height: dims.height,
+            };
+          }),
           actions
             .filter(
               (
@@ -349,10 +448,13 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
           {
             center,
             existingBounds: working
-              .filter(
-                (el) =>
-                  !el.isDeleted && !(el.type === "text" && el.containerId),
-              )
+              .filter((el) => {
+                if (el.isDeleted || (el.type === "text" && el.containerId)) {
+                  return false;
+                }
+                const meta = getCustomData(el);
+                return !meta || meta.voiceCanvasRole === "anchor";
+              })
               .map((el) => ({
                 x: el.x,
                 y: el.y,
@@ -378,13 +480,13 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
     }
 
     if (action.type === "add_shape") {
-      const skeleton = buildShapeSkeleton(
+      const skeletons = buildShapeSkeletons(
         action,
         center,
         working,
         autoPositions.get(action.id),
       );
-      const converted = convertElements([skeleton]);
+      const converted = convertElements(skeletons);
       working = [...working, ...converted];
       createdAll.push(...converted);
       const primary = findPrimaryCreated(converted);
@@ -440,9 +542,21 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         errors.push(`Could not find "${action.target}".`);
         continue;
       }
+      const targetSet = new Set(targetRes.ids);
+      const targetGroups = collectGroupIds(targetSet, working);
+      const groupMembers = collectGroupMemberIds(targetGroups, working);
       const selectionMap: Record<string, true> = {};
-      for (const id of targetRes.ids) {
-        selectionMap[id] = true;
+      for (const el of working) {
+        if (el.isDeleted) {
+          continue;
+        }
+        if (
+          targetSet.has(el.id) ||
+          groupMembers.has(el.id) ||
+          (el.containerId && groupMembers.has(el.containerId))
+        ) {
+          selectionMap[el.id] = true;
+        }
       }
       nextSelectedIds = selectionMap;
       appliedCount += 1;
@@ -462,11 +576,17 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         continue;
       }
       const targetSet = new Set(targetRes.ids);
+      const targetGroups = collectGroupIds(targetSet, working);
+      const groupMembers = collectGroupMemberIds(targetGroups, working);
       working = working.map((el) => {
+        const meta = getCustomData(el);
+        const inTargetGroup = groupMembers.has(el.id);
+
         if (targetSet.has(el.id)) {
+          const canFill = !meta || meta.voiceCanvasFillable;
           return {
             ...el,
-            ...(action.color !== undefined
+            ...(action.color !== undefined && canFill
               ? { backgroundColor: action.color }
               : {}),
             ...(action.strokeColor !== undefined
@@ -479,11 +599,27 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
               : {}),
           };
         }
+        if (inTargetGroup && meta) {
+          return {
+            ...el,
+            ...(action.color !== undefined && meta.voiceCanvasFillable
+              ? { backgroundColor: action.color }
+              : {}),
+            ...(action.strokeColor !== undefined
+              ? { strokeColor: action.strokeColor }
+              : {}),
+            ...(action.label !== undefined &&
+            meta.voiceCanvasRole === "label" &&
+            el.type === "text"
+              ? { text: action.label, originalText: action.label }
+              : {}),
+          };
+        }
         if (
           action.label !== undefined &&
           el.type === "text" &&
           el.containerId &&
-          targetSet.has(el.containerId)
+          (targetSet.has(el.containerId) || groupMembers.has(el.containerId))
         ) {
           return {
             ...el,
@@ -511,6 +647,8 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         continue;
       }
       const targetSet = new Set(targetRes.ids);
+      const targetGroups = collectGroupIds(targetSet, working);
+      const groupMembers = collectGroupMemberIds(targetGroups, working);
       const firstTarget = working.find((el) => targetSet.has(el.id));
       if (!firstTarget) {
         droppedCount += 1;
@@ -535,7 +673,9 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
       working = working.map((el) => {
         if (
           targetSet.has(el.id) ||
-          (el.containerId && targetSet.has(el.containerId))
+          groupMembers.has(el.id) ||
+          (el.containerId &&
+            (targetSet.has(el.containerId) || groupMembers.has(el.containerId)))
         ) {
           return {
             ...el,
@@ -563,10 +703,14 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         continue;
       }
       const targetSet = new Set(targetRes.ids);
+      const targetGroups = collectGroupIds(targetSet, working);
+      const groupMembers = collectGroupMemberIds(targetGroups, working);
       working = working.map((el) => {
         const isTarget = targetSet.has(el.id);
+        const inTargetGroup = groupMembers.has(el.id);
         const isBoundLabel = Boolean(
-          el.containerId && targetSet.has(el.containerId),
+          el.containerId &&
+            (targetSet.has(el.containerId) || groupMembers.has(el.containerId)),
         );
         const isConnectedArrow =
           el.type === "arrow" &&
@@ -574,7 +718,7 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
             targetSet.has(el.startBinding.elementId)) ||
             (el.endBinding?.elementId &&
               targetSet.has(el.endBinding.elementId)));
-        if (isTarget || isBoundLabel || isConnectedArrow) {
+        if (isTarget || inTargetGroup || isBoundLabel || isConnectedArrow) {
           return { ...el, isDeleted: true };
         }
         return el;
@@ -642,8 +786,11 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
       }
 
       if (shiftX !== 0 || shiftY !== 0) {
+        const toGroups = collectGroupIds(new Set([toEl.id]), working);
         working = working.map((el) => {
-          if (el.id === toEl!.id || el.containerId === toEl!.id) {
+          const meta = getCustomData(el);
+          const inToGroup = Boolean(meta && toGroups.has(meta.voiceCanvasGroup));
+          if (el.id === toEl!.id || inToGroup || el.containerId === toEl!.id) {
             return { ...el, x: el.x + shiftX, y: el.y + shiftY };
           }
           return el;
@@ -669,12 +816,12 @@ export function executeActions<TElement extends ExcalidrawSceneElementLike>(
         return connectsBoth ? { ...el, isDeleted: true } : el;
       });
 
-      const newShapeSkeleton = buildMidpointShapeSkeleton(
+      const newShapeSkeletons = buildMidpointShapeSkeletons(
         action.shape,
         fromEl,
         toEl,
       );
-      const shapeElements = convertElements([newShapeSkeleton]);
+      const shapeElements = convertElements(newShapeSkeletons);
       const middleEl = findPrimaryCreated(shapeElements);
       if (!middleEl) {
         droppedCount += 1;

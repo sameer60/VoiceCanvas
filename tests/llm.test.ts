@@ -30,6 +30,19 @@ describe("buildCommandPrompt", () => {
     expect(prompt).not.toContain("{{examples}}");
     expect(prompt).not.toContain("{{command}}");
   });
+
+  it("documents semantic architecture shapes and examples", () => {
+    const prompt = buildCommandPrompt("Draw a browser and a database", {
+      elements: [],
+      selectedIds: [],
+    });
+
+    for (const shape of ["browser", "database", "server", "cloud", "queue"]) {
+      expect(prompt).toContain(`"${shape}"`);
+    }
+    expect(prompt).toContain('"shape":"browser","label":"Client"');
+    expect(prompt).toContain('"shape":"database","label":"Database"');
+  });
 });
 
 describe("generateActions", () => {

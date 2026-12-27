@@ -5,6 +5,11 @@ export const ShapeKindSchema = z.enum([
   "ellipse",
   "diamond",
   "text",
+  "browser",
+  "database",
+  "server",
+  "cloud",
+  "queue",
 ]);
 
 export const PositionHintSchema = z.enum([

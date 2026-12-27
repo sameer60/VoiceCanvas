@@ -1,4 +1,5 @@
 import type { CanvasSnapshot, SnapshotElement } from "./schema";
+import { getCustomData } from "./shapes";
 
 interface ArrowBindingLike {
   elementId?: string;
@@ -15,6 +16,7 @@ interface SceneElementLike {
   isDeleted?: boolean;
   containerId?: string | null;
   text?: string;
+  customData?: Record<string, unknown>;
   startBinding?: ArrowBindingLike | null;
   endBinding?: ArrowBindingLike | null;
 }
@@ -29,10 +31,29 @@ export function buildCanvasSnapshot(
 ): CanvasSnapshot {
   const active = elements.filter((el) => !el.isDeleted);
   const labelsByContainer = new Map<string, string>();
+  const labelsByGroup = new Map<string, string>();
 
   for (const el of active) {
     if (el.type === "text" && el.containerId && typeof el.text === "string") {
       labelsByContainer.set(el.containerId, el.text.trim());
+    }
+    const meta = getCustomData(el);
+    if (
+      meta?.voiceCanvasRole === "label" &&
+      el.type === "text" &&
+      typeof el.text === "string"
+    ) {
+      labelsByGroup.set(meta.voiceCanvasGroup, el.text.trim());
+    }
+  }
+
+  for (const el of active) {
+    const meta = getCustomData(el);
+    if (meta?.voiceCanvasRole === "label" && el.type !== "text") {
+      const bound = labelsByContainer.get(el.id);
+      if (bound) {
+        labelsByGroup.set(meta.voiceCanvasGroup, bound);
+      }
     }
   }
 
@@ -43,7 +64,14 @@ export function buildCanvasSnapshot(
       continue;
     }
 
-    const boundLabel = labelsByContainer.get(el.id);
+    const meta = getCustomData(el);
+    if (meta && meta.voiceCanvasRole !== "anchor") {
+      continue;
+    }
+
+    const boundLabel =
+      (meta ? labelsByGroup.get(meta.voiceCanvasGroup) : undefined) ??
+      labelsByContainer.get(el.id);
     const label =
       boundLabel ?? (el.type === "text" ? el.text?.trim() : undefined);
 
@@ -56,7 +84,7 @@ export function buildCanvasSnapshot(
 
     snapshotElements.push({
       id: el.id,
-      type: el.type,
+      type: meta ? meta.voiceCanvasKind : el.type,
       ...(label ? { label } : {}),
       ...(color ? { color } : {}),
       x: Math.round(el.x),
