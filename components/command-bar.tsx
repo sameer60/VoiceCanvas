@@ -40,9 +40,16 @@ export function CommandBar({
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const doneTimerRef = useRef<number | null>(null);
+  const executeRef = useRef<(rawText: string) => Promise<void>>(async () => {});
 
   const handleTranscript = useCallback((text: string) => {
     setCommand(text);
+  }, []);
+
+  const handleTranscriptComplete = useCallback((text: string) => {
+    setCommand(text);
+    inputRef.current?.focus();
+    void executeRef.current(text);
   }, []);
 
   const {
@@ -53,7 +60,10 @@ export function CommandBar({
     stopListening,
     setStatus,
     setErrorMessage,
-  } = usePushToTalk({ onTranscript: handleTranscript });
+  } = usePushToTalk({
+    onTranscript: handleTranscript,
+    onTranscriptComplete: handleTranscriptComplete,
+  });
 
   useEffect(() => {
     return () => {
@@ -88,7 +98,7 @@ export function CommandBar({
     }
 
     if (isListening) {
-      stopListening();
+      stopListening(false);
     }
 
     setCommand(trimmed);
@@ -113,6 +123,10 @@ export function CommandBar({
     }
   };
 
+  useEffect(() => {
+    executeRef.current = executeCommandText;
+  });
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     void executeCommandText(command);
@@ -120,7 +134,7 @@ export function CommandBar({
 
   const handleMicClick = (): void => {
     if (isListening) {
-      stopListening();
+      stopListening(true);
     } else {
       startListening();
     }

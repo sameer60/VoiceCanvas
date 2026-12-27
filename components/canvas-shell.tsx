@@ -20,6 +20,7 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@/components/excalidraw-canvas";
 import { ExportMenu } from "@/components/export-menu";
+import { TemplatesMenu } from "@/components/templates-menu";
 import { Button } from "@/components/ui/button";
 import {
   buildCanvasSnapshot,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/actions";
 import { exportScene, type ExportFormat } from "@/lib/export";
 import { hasActiveElements, saveSceneElements } from "@/lib/storage";
+import type { DiagramTemplate } from "@/lib/templates";
 
 const THEME_STORAGE_KEY = "voice-canvas-theme";
 const AUTOSAVE_DEBOUNCE_MS = 400;
@@ -164,6 +166,46 @@ export function CanvasShell() {
     [showNotice, theme],
   );
 
+  const handleSelectTemplate = useCallback(
+    async (template: DiagramTemplate): Promise<void> => {
+      const api = apiRef.current;
+      if (!api) {
+        showNotice(false, "Canvas is still loading. Try again.");
+        return;
+      }
+
+      try {
+        const { convertToExcalidrawElements } =
+          await import("@excalidraw/excalidraw");
+        const result = executeActions(
+          api,
+          template.actions,
+          (skeletons: ExcalidrawElementSkeletonLike[]) =>
+            convertToExcalidrawElements(skeletons),
+        );
+
+        if (result.appliedCount === 0) {
+          showNotice(
+            false,
+            result.errors[0] ?? `Could not insert ${template.name}.`,
+          );
+          return;
+        }
+
+        const base = `Inserted ${template.name}`;
+        showNotice(
+          true,
+          result.droppedCount > 0
+            ? `${base} (${result.droppedCount} skipped)`
+            : base,
+        );
+      } catch {
+        showNotice(false, `Could not insert ${template.name}. Try again.`);
+      }
+    },
+    [showNotice],
+  );
+
   const handleRunCommand = useCallback(
     async (command: string): Promise<CommandRunResult> => {
       const api = apiRef.current;
@@ -269,6 +311,7 @@ export function CanvasShell() {
           Voice Canvas
         </span>
         <div className="flex items-center gap-2">
+          <TemplatesMenu onSelectTemplate={handleSelectTemplate} />
           <ExportMenu onExport={handleExport} />
           <Button
             variant="ghost"

@@ -63,7 +63,6 @@ const DEFAULT_STROKE = "#1C1917";
 const DEFAULT_WHITE = "#FFFFFF";
 const DEFAULT_DB_FILL = "#CBD5E1";
 const DEFAULT_DB_DOT_FILL = "#94A3B8";
-const DEFAULT_FONT_SIZE = 16;
 
 const COMPOSITE_SHAPE_SET = new Set<ShapeKind>([
   "browser",
@@ -98,7 +97,7 @@ export function getShapeDimensions(shape: ShapeKind): {
     case "server":
       return { width: 180, height: 104 };
     case "cloud":
-      return { width: 180, height: 104 };
+      return { width: 220, height: 112 };
     case "queue":
       return { width: 190, height: 76 };
     default:
@@ -245,12 +244,12 @@ export function buildCompositeShapeSkeletons(
         }),
       ),
       buildLabelHost({
-        x,
+        x: x + 8,
         y: y + barHeight,
-        width,
+        width: width - 16,
         height: height - barHeight,
         label,
-        fontSize: DEFAULT_FONT_SIZE,
+        fontSize: 15,
         strokeColor: stroke,
         groupIds,
         customData: meta("label"),
@@ -389,9 +388,9 @@ export function buildCompositeShapeSkeletons(
         }),
       ),
       buildLabelHost({
-        x: x - 50,
+        x: x - 60,
         y: y + height + 6,
-        width: width + 100,
+        width: width + 120,
         height: 28,
         label,
         fontSize: 15,
@@ -456,9 +455,9 @@ export function buildCompositeShapeSkeletons(
         }),
       ),
       buildLabelHost({
-        x: x - 20,
+        x: x - 30,
         y: y + height + 6,
-        width: width + 40,
+        width: width + 60,
         height: 28,
         label,
         fontSize: 15,
@@ -473,18 +472,18 @@ export function buildCompositeShapeSkeletons(
     const { width, height } = getShapeDimensions("cloud");
     const fill = options.color ?? DEFAULT_WHITE;
     const cloudPoints: [number, number][] = [
-      [34, 92],
-      [8, 82],
-      [6, 52],
-      [30, 36],
-      [50, 12],
-      [90, 8],
-      [130, 14],
-      [148, 36],
-      [174, 52],
-      [172, 82],
-      [146, 92],
-      [34, 92],
+      [40, 100],
+      [10, 88],
+      [8, 56],
+      [36, 38],
+      [62, 12],
+      [110, 8],
+      [158, 14],
+      [184, 38],
+      [212, 56],
+      [210, 88],
+      [180, 100],
+      [40, 100],
     ];
     const minX = Math.min(...cloudPoints.map(([px]) => px));
     const minY = Math.min(...cloudPoints.map(([, py]) => py));
@@ -522,12 +521,12 @@ export function buildCompositeShapeSkeletons(
         customData: meta("part", true),
       },
       buildLabelHost({
-        x: x + 22,
-        y: y + 32,
-        width: width - 44,
-        height: 54,
+        x: x + 12,
+        y: y + 36,
+        width: width - 24,
+        height: 56,
         label,
-        fontSize: 15,
+        fontSize: 14,
         strokeColor: stroke,
         groupIds,
         customData: meta("label"),
@@ -573,9 +572,9 @@ export function buildCompositeShapeSkeletons(
       }),
     ),
     buildLabelHost({
-      x: x - 20,
+      x: x - 30,
       y: y + height + 6,
-      width: width + 40,
+      width: width + 60,
       height: 28,
       label,
       fontSize: 15,

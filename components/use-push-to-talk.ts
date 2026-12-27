@@ -9,6 +9,7 @@ import {
 
 interface UsePushToTalkOptions {
   onTranscript: (text: string) => void;
+  onTranscriptComplete?: (text: string) => void;
   provider?: SpeechProvider;
 }
 
@@ -17,7 +18,7 @@ interface UsePushToTalkResult {
   errorMessage: string | null;
   isListening: boolean;
   startListening: () => void;
-  stopListening: () => void;
+  stopListening: (autoSubmit?: boolean) => void;
   setStatus: (status: CommandStatus) => void;
   setErrorMessage: (message: string | null) => void;
 }
@@ -28,6 +29,7 @@ export function isPushToTalkKey(event: KeyboardEvent): boolean {
 
 export function usePushToTalk({
   onTranscript,
+  onTranscriptComplete,
   provider,
 }: UsePushToTalkOptions): UsePushToTalkResult {
   const [status, setStatus] = useState<CommandStatus>("idle");
@@ -35,12 +37,19 @@ export function usePushToTalk({
 
   const providerRef = useRef<SpeechProvider | null>(provider ?? null);
   const onTranscriptRef = useRef(onTranscript);
+  const onTranscriptCompleteRef = useRef(onTranscriptComplete);
   const keyHeldRef = useRef(false);
   const errorOccurredRef = useRef(false);
+  const latestTranscriptRef = useRef("");
+  const autoSubmitRef = useRef(false);
 
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
   }, [onTranscript]);
+
+  useEffect(() => {
+    onTranscriptCompleteRef.current = onTranscriptComplete;
+  }, [onTranscriptComplete]);
 
   useEffect(() => {
     if (!providerRef.current) {
@@ -58,6 +67,8 @@ export function usePushToTalk({
     }
 
     errorOccurredRef.current = false;
+    latestTranscriptRef.current = "";
+    autoSubmitRef.current = false;
     setErrorMessage(null);
     setStatus("listening");
 
@@ -66,10 +77,12 @@ export function usePushToTalk({
         setStatus("listening");
       },
       onTranscript: ({ transcript }) => {
+        latestTranscriptRef.current = transcript;
         onTranscriptRef.current(transcript);
       },
       onError: (message) => {
         errorOccurredRef.current = true;
+        autoSubmitRef.current = false;
         setErrorMessage(message);
         setStatus("error");
       },
@@ -77,6 +90,19 @@ export function usePushToTalk({
         if (errorOccurredRef.current) {
           return;
         }
+        const finalTranscript = latestTranscriptRef.current.trim();
+        const shouldAutoSubmit = autoSubmitRef.current;
+        autoSubmitRef.current = false;
+
+        if (
+          shouldAutoSubmit &&
+          finalTranscript.length > 0 &&
+          onTranscriptCompleteRef.current
+        ) {
+          onTranscriptCompleteRef.current(finalTranscript);
+          return;
+        }
+
         setStatus((current) =>
           current === "listening" || current === "transcribing"
             ? "idle"
@@ -86,12 +112,13 @@ export function usePushToTalk({
     });
   }, []);
 
-  const stopListening = useCallback(() => {
+  const stopListening = useCallback((autoSubmit = true) => {
     const speech = providerRef.current;
     if (!speech) {
       return;
     }
 
+    autoSubmitRef.current = autoSubmit;
     setStatus((current) =>
       current === "listening" ? "transcribing" : current,
     );
